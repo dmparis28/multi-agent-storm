@@ -1,0 +1,650 @@
+@page "/budget"
+@using AgentPlatform.Shared.DTOs
+@inject IBudgetService BudgetService
+
+<PageTitle>Budget - AI Agent Platform</PageTitle>
+
+<div class="budget-page">
+    <!-- Header -->
+    <div class="page-header">
+        <div class="header-content">
+            <div class="header-text">
+                <h1>Budget & Usage</h1>
+                <p>Monitor your AI spending and set limits</p>
+            </div>
+            <div class="header-badge @GetBudgetStatusClass()">
+                <MudIcon Icon="@GetBudgetStatusIcon()" />
+                @GetBudgetStatus()
+            </div>
+        </div>
+    </div>
+
+    @if (_loading)
+    {
+        <div class="loading">
+            <MudProgressCircular Indeterminate="true" Size="Size.Large" />
+        </div>
+    }
+    else
+    {
+        <!-- Main Stats -->
+        <div class="stats-row">
+            <div class="stat-card daily">
+                <div class="stat-header">
+                    <MudIcon Icon="@Icons.Material.Filled.Today" />
+                    <span>Daily Spend</span>
+                </div>
+                <div class="stat-amount">
+                    <span class="amount">$@(_budget?.DailySpent.ToString("F2") ?? "0.00")</span>
+                    <span class="limit">/ $@(_budget?.DailyLimit.ToString("F0") ?? "25")</span>
+                </div>
+                <div class="progress-bar">
+                    <div class="progress-fill" style="width: @(DailyPercent)%; background: @GetProgressColor(DailyPercent)"></div>
+                </div>
+                <div class="stat-footer">
+                    <span>@((100 - DailyPercent).ToString("F0"))% remaining</span>
+                    <span>Resets at midnight</span>
+                </div>
+            </div>
+
+            <div class="stat-card monthly">
+                <div class="stat-header">
+                    <MudIcon Icon="@Icons.Material.Filled.CalendarMonth" />
+                    <span>Monthly Spend</span>
+                </div>
+                <div class="stat-amount">
+                    <span class="amount">$@(_budget?.MonthlySpent.ToString("F2") ?? "0.00")</span>
+                    <span class="limit">/ $@(_budget?.MonthlyLimit.ToString("F0") ?? "650")</span>
+                </div>
+                <div class="progress-bar">
+                    <div class="progress-fill" style="width: @(MonthlyPercent)%; background: @GetProgressColor(MonthlyPercent)"></div>
+                </div>
+                <div class="stat-footer">
+                    <span>@((100 - MonthlyPercent).ToString("F0"))% remaining</span>
+                    <span>Resets on 1st</span>
+                </div>
+            </div>
+
+            <div class="stat-card safety">
+                <div class="stat-header">
+                    <MudIcon Icon="@Icons.Material.Filled.Shield" />
+                    <span>Kill Switch</span>
+                </div>
+                <div class="stat-amount">
+                    <span class="amount">$@(_budget?.HourlyRate.ToString("F2") ?? "0.00")</span>
+                    <span class="limit">/ $@(_budget?.KillSwitchLimit.ToString("F0") ?? "20")/hr</span>
+                </div>
+                <div class="progress-bar">
+                    <div class="progress-fill" style="width: @(HourlyPercent)%; background: @GetProgressColor(HourlyPercent)"></div>
+                </div>
+                <div class="stat-footer">
+                    <span>Current rate</span>
+                    <span>Auto-stops if exceeded</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Details Grid -->
+        <div class="details-grid">
+            <!-- Recent Costs -->
+            <div class="card">
+                <div class="card-header">
+                    <h2><MudIcon Icon="@Icons.Material.Filled.Receipt" /> Recent Costs</h2>
+                </div>
+                <div class="card-body">
+                    <div class="cost-list">
+                        @foreach (var cost in _recentCosts)
+                        {
+                            <div class="cost-item">
+                                <div class="cost-icon @cost.Type">
+                                    <MudIcon Icon="@cost.Icon" Size="Size.Small" />
+                                </div>
+                                <div class="cost-info">
+                                    <span class="cost-name">@cost.Name</span>
+                                    <span class="cost-time">@cost.Time</span>
+                                </div>
+                                <span class="cost-amount">$@cost.Amount.ToString("F3")</span>
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+
+            <!-- Budget Limits -->
+            <div class="card">
+                <div class="card-header">
+                    <h2><MudIcon Icon="@Icons.Material.Filled.Tune" /> Budget Limits</h2>
+                </div>
+                <div class="card-body">
+                    <div class="limit-form">
+                        <div class="form-group">
+                            <label>Daily Limit</label>
+                            <div class="input-with-unit">
+                                <span class="unit">$</span>
+                                <input type="number" @bind="_dailyLimit" min="1" max="100" />
+                            </div>
+                        </div>
+                        <div class="form-group">
+                            <label>Monthly Limit</label>
+                            <div class="input-with-unit">
+                                <span class="unit">$</span>
+                                <input type="number" @bind="_monthlyLimit" min="10" max="1000" />
+                            </div>
+                        </div>
+                        <div class="form-group">
+                            <label>Kill Switch ($/hour)</label>
+                            <div class="input-with-unit">
+                                <span class="unit">$</span>
+                                <input type="number" @bind="_killSwitchLimit" min="1" max="50" />
+                            </div>
+                        </div>
+                        <button class="save-btn" @onclick="SaveLimits">
+                            <MudIcon Icon="@Icons.Material.Filled.Save" Size="Size.Small" />
+                            Save Changes
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Cost Breakdown -->
+            <div class="card">
+                <div class="card-header">
+                    <h2><MudIcon Icon="@Icons.Material.Filled.PieChart" /> Cost Breakdown</h2>
+                </div>
+                <div class="card-body">
+                    <div class="breakdown-list">
+                        @foreach (var item in _breakdown)
+                        {
+                            <div class="breakdown-item">
+                                <div class="breakdown-info">
+                                    <span class="breakdown-name">@item.Name</span>
+                                    <div class="breakdown-bar">
+                                        <div class="breakdown-fill @item.Color" style="width: @item.Percent%"></div>
+                                    </div>
+                                </div>
+                                <span class="breakdown-value">@item.Percent%</span>
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+
+            <!-- Safety Features -->
+            <div class="card">
+                <div class="card-header">
+                    <h2><MudIcon Icon="@Icons.Material.Filled.Security" /> Safety Features</h2>
+                </div>
+                <div class="card-body">
+                    <div class="safety-list">
+                        <div class="safety-item">
+                            <div class="safety-icon active">
+                                <MudIcon Icon="@Icons.Material.Filled.Check" Size="Size.Small" />
+                            </div>
+                            <div class="safety-info">
+                                <span class="safety-name">Kill Switch</span>
+                                <span class="safety-desc">Auto-stops if hourly rate exceeds limit</span>
+                            </div>
+                        </div>
+                        <div class="safety-item">
+                            <div class="safety-icon active">
+                                <MudIcon Icon="@Icons.Material.Filled.Check" Size="Size.Small" />
+                            </div>
+                            <div class="safety-info">
+                                <span class="safety-name">Daily Limit</span>
+                                <span class="safety-desc">Prevents new tasks when daily budget depleted</span>
+                            </div>
+                        </div>
+                        <div class="safety-item">
+                            <div class="safety-icon active">
+                                <MudIcon Icon="@Icons.Material.Filled.Check" Size="Size.Small" />
+                            </div>
+                            <div class="safety-info">
+                                <span class="safety-name">Alerts</span>
+                                <span class="safety-desc">Notifications at 50%, 75%, and 90% usage</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+<style>
+    .budget-page {
+        padding: 24px;
+        max-width: 1400px;
+        margin: 0 auto;
+    }
+
+    .page-header {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        border-radius: 20px;
+        padding: 32px;
+        margin-bottom: 24px;
+        color: white;
+    }
+
+    .header-content {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+
+    .header-text h1 {
+        font-size: 32px;
+        font-weight: 700;
+        margin: 0 0 8px 0;
+    }
+
+    .header-text p {
+        opacity: 0.9;
+        margin: 0;
+    }
+
+    .header-badge {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 12px 20px;
+        border-radius: 12px;
+        font-weight: 600;
+    }
+
+    .header-badge.good { background: rgba(16, 185, 129, 0.2); color: #10b981; }
+    .header-badge.warning { background: rgba(245, 158, 11, 0.2); color: #f59e0b; }
+    .header-badge.danger { background: rgba(239, 68, 68, 0.2); color: #ef4444; }
+
+    .loading {
+        display: flex;
+        justify-content: center;
+        padding: 80px;
+    }
+
+    .stats-row {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 24px;
+        margin-bottom: 24px;
+    }
+
+    .stat-card {
+        background: white;
+        border-radius: 20px;
+        padding: 24px;
+        box-shadow: 0 2px 12px rgba(0,0,0,0.08);
+    }
+
+    .stat-header {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        color: #6b7280;
+        font-size: 14px;
+        margin-bottom: 16px;
+    }
+
+    .stat-amount {
+        margin-bottom: 16px;
+    }
+
+    .stat-amount .amount {
+        font-size: 36px;
+        font-weight: 700;
+        color: #1a1a2e;
+    }
+
+    .stat-amount .limit {
+        font-size: 16px;
+        color: #9ca3af;
+    }
+
+    .progress-bar {
+        height: 8px;
+        background: #e5e7eb;
+        border-radius: 8px;
+        overflow: hidden;
+        margin-bottom: 12px;
+    }
+
+    .progress-fill {
+        height: 100%;
+        border-radius: 8px;
+        transition: width 0.5s ease;
+    }
+
+    .stat-footer {
+        display: flex;
+        justify-content: space-between;
+        font-size: 13px;
+        color: #6b7280;
+    }
+
+    .details-grid {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 24px;
+    }
+
+    .card {
+        background: white;
+        border-radius: 20px;
+        box-shadow: 0 2px 12px rgba(0,0,0,0.08);
+        overflow: hidden;
+    }
+
+    .card-header {
+        padding: 20px 24px;
+        border-bottom: 1px solid #f3f4f6;
+    }
+
+    .card-header h2 {
+        font-size: 18px;
+        font-weight: 600;
+        color: #1a1a2e;
+        margin: 0;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .card-body {
+        padding: 24px;
+    }
+
+    .cost-list {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+    }
+
+    .cost-item {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 12px;
+        background: #f9fafb;
+        border-radius: 12px;
+    }
+
+    .cost-icon {
+        width: 36px;
+        height: 36px;
+        border-radius: 10px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: white;
+    }
+
+    .cost-icon.task { background: #3b82f6; }
+    .cost-icon.api { background: #8b5cf6; }
+    .cost-icon.agent { background: #10b981; }
+
+    .cost-info {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+    }
+
+    .cost-name {
+        font-weight: 500;
+        color: #1a1a2e;
+    }
+
+    .cost-time {
+        font-size: 12px;
+        color: #9ca3af;
+    }
+
+    .cost-amount {
+        font-weight: 600;
+        color: #1a1a2e;
+    }
+
+    .limit-form {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+    }
+
+    .form-group label {
+        display: block;
+        font-size: 14px;
+        font-weight: 500;
+        color: #374151;
+        margin-bottom: 8px;
+    }
+
+    .input-with-unit {
+        display: flex;
+        align-items: center;
+        border: 2px solid #e5e7eb;
+        border-radius: 12px;
+        overflow: hidden;
+    }
+
+    .input-with-unit .unit {
+        padding: 12px 16px;
+        background: #f9fafb;
+        color: #6b7280;
+        font-weight: 500;
+    }
+
+    .input-with-unit input {
+        flex: 1;
+        border: none;
+        padding: 12px 16px;
+        font-size: 16px;
+        outline: none;
+    }
+
+    .save-btn {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        padding: 14px;
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        color: white;
+        border: none;
+        border-radius: 12px;
+        font-size: 15px;
+        font-weight: 600;
+        cursor: pointer;
+        margin-top: 8px;
+    }
+
+    .save-btn:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 4px 15px rgba(102, 126, 234, 0.4);
+    }
+
+    .breakdown-list {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+    }
+
+    .breakdown-item {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+    }
+
+    .breakdown-info {
+        flex: 1;
+    }
+
+    .breakdown-name {
+        display: block;
+        font-size: 14px;
+        font-weight: 500;
+        color: #374151;
+        margin-bottom: 6px;
+    }
+
+    .breakdown-bar {
+        height: 8px;
+        background: #e5e7eb;
+        border-radius: 8px;
+        overflow: hidden;
+    }
+
+    .breakdown-fill {
+        height: 100%;
+        border-radius: 8px;
+    }
+
+    .breakdown-fill.blue { background: #3b82f6; }
+    .breakdown-fill.purple { background: #8b5cf6; }
+    .breakdown-fill.green { background: #10b981; }
+    .breakdown-fill.orange { background: #f59e0b; }
+
+    .breakdown-value {
+        font-weight: 600;
+        color: #1a1a2e;
+        min-width: 40px;
+        text-align: right;
+    }
+
+    .safety-list {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+    }
+
+    .safety-item {
+        display: flex;
+        gap: 12px;
+        align-items: flex-start;
+    }
+
+    .safety-icon {
+        width: 32px;
+        height: 32px;
+        border-radius: 8px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .safety-icon.active {
+        background: #dcfce7;
+        color: #10b981;
+    }
+
+    .safety-info {
+        flex: 1;
+    }
+
+    .safety-name {
+        display: block;
+        font-weight: 500;
+        color: #1a1a2e;
+        margin-bottom: 2px;
+    }
+
+    .safety-desc {
+        font-size: 13px;
+        color: #6b7280;
+    }
+
+    @@media (max-width: 1024px) {
+        .stats-row {
+            grid-template-columns: 1fr;
+        }
+
+        .details-grid {
+            grid-template-columns: 1fr;
+        }
+    }
+</style>
+
+@code {
+    private BudgetResponse? _budget;
+    private bool _loading = true;
+    private decimal _dailyLimit = 25;
+    private decimal _monthlyLimit = 650;
+    private decimal _killSwitchLimit = 20;
+
+    private double DailyPercent => _budget != null && _budget.DailyLimit > 0 
+        ? Math.Min(100, (double)(_budget.DailySpent / _budget.DailyLimit) * 100) : 0;
+
+    private double MonthlyPercent => _budget != null && _budget.MonthlyLimit > 0 
+        ? Math.Min(100, (double)(_budget.MonthlySpent / _budget.MonthlyLimit) * 100) : 0;
+
+    private double HourlyPercent => _budget != null && _budget.KillSwitchLimit > 0 
+        ? Math.Min(100, (double)(_budget.HourlyRate / _budget.KillSwitchLimit) * 100) : 0;
+
+    private List<(string Name, string Time, decimal Amount, string Type, string Icon)> _recentCosts = new()
+    {
+        ("Task: Build landing page", "2 min ago", 0.045m, "task", Icons.Material.Filled.Task),
+        ("Claude API call", "5 min ago", 0.012m, "api", Icons.Material.Filled.Api),
+        ("Frontend Agent", "8 min ago", 0.023m, "agent", Icons.Material.Filled.SmartToy),
+        ("Task: Create login form", "15 min ago", 0.038m, "task", Icons.Material.Filled.Task),
+        ("Backend Agent", "22 min ago", 0.019m, "agent", Icons.Material.Filled.SmartToy)
+    };
+
+    private List<(string Name, int Percent, string Color)> _breakdown = new()
+    {
+        ("Frontend Tasks", 42, "blue"),
+        ("Backend Tasks", 28, "purple"),
+        ("API Calls", 18, "green"),
+        ("Other", 12, "orange")
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _budget = await BudgetService.GetBudgetAsync();
+            if (_budget != null)
+            {
+                _dailyLimit = _budget.DailyLimit;
+                _monthlyLimit = _budget.MonthlyLimit;
+                _killSwitchLimit = _budget.KillSwitchLimit;
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Load budget error: {ex.Message}");
+        }
+        _loading = false;
+    }
+
+    private string GetProgressColor(double percent) => percent switch
+    {
+        >= 90 => "#ef4444",
+        >= 75 => "#f59e0b",
+        _ => "#10b981"
+    };
+
+    private string GetBudgetStatus() => DailyPercent switch
+    {
+        >= 90 => "Near Limit",
+        >= 75 => "Moderate Usage",
+        _ => "Healthy"
+    };
+
+    private string GetBudgetStatusClass() => DailyPercent switch
+    {
+        >= 90 => "danger",
+        >= 75 => "warning",
+        _ => "good"
+    };
+
+    private string GetBudgetStatusIcon() => DailyPercent switch
+    {
+        >= 90 => Icons.Material.Filled.Warning,
+        >= 75 => Icons.Material.Filled.Info,
+        _ => Icons.Material.Filled.CheckCircle
+    };
+
+    private void SaveLimits()
+    {
+        // Save budget limits - would call API
+        Console.WriteLine($"Saving limits: Daily={_dailyLimit}, Monthly={_monthlyLimit}, KillSwitch={_killSwitchLimit}");
+    }
+}

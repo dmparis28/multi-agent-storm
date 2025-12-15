@@ -1,0 +1,143 @@
+@inject ITaskService TaskService
+@inject IBudgetService BudgetService
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">
+            <MudIcon Icon="@Icons.Material.Filled.Add" Class="mr-2" />
+            Create New Task
+        </MudText>
+    </TitleContent>
+    <DialogContent>
+        @if (_budgetExceeded)
+        {
+            <MudAlert Severity="Severity.Error" Class="mb-4">
+                Budget limit reached. Cannot create new tasks.
+            </MudAlert>
+        }
+        else
+        {
+            <MudTextField @bind-Value="_title" Label="Title" Required="true" RequiredError="Title is required"
+                          Placeholder="e.g., Create login page component" Class="mb-4" />
+
+            <MudTextField @bind-Value="_description" Label="Description" Required="true" 
+                          RequiredError="Description is required" Lines="5"
+                          Placeholder="Describe what you need the AI agents to do..." Class="mb-4" />
+
+            <MudSelect T="string" @bind-Value="_priorityStr" Label="Priority" Class="mb-4">
+                <MudSelectItem T="string" Value="@("Low")">
+                    <div class="d-flex align-center">
+                        <MudIcon Icon="@Icons.Material.Filled.KeyboardArrowDown" Color="Color.Info" Class="mr-2" />
+                        Low
+                    </div>
+                </MudSelectItem>
+                <MudSelectItem T="string" Value="@("Medium")">
+                    <div class="d-flex align-center">
+                        <MudIcon Icon="@Icons.Material.Filled.Remove" Color="Color.Warning" Class="mr-2" />
+                        Medium
+                    </div>
+                </MudSelectItem>
+                <MudSelectItem T="string" Value="@("High")">
+                    <div class="d-flex align-center">
+                        <MudIcon Icon="@Icons.Material.Filled.KeyboardArrowUp" Color="Color.Error" Class="mr-2" />
+                        High
+                    </div>
+                </MudSelectItem>
+                <MudSelectItem T="string" Value="@("Critical")">
+                    <div class="d-flex align-center">
+                        <MudIcon Icon="@Icons.Material.Filled.PriorityHigh" Color="Color.Error" Class="mr-2" />
+                        Critical
+                    </div>
+                </MudSelectItem>
+            </MudSelect>
+
+            <MudPaper Class="pa-3" Outlined="true">
+                <MudText Typo="Typo.subtitle2" Class="mb-2">Estimated Cost</MudText>
+                <MudText Typo="Typo.h6" Color="Color.Primary">~$0.10 - $0.50</MudText>
+                <MudText Typo="Typo.caption" Color="Color.Secondary">
+                    Actual cost depends on task complexity and agent chain length
+                </MudText>
+            </MudPaper>
+
+            <MudExpansionPanels Class="mt-4">
+                <MudExpansionPanel Text="Advanced Options">
+                    <MudSelect T="string" @bind-Value="_preferredAgentStr" Label="Preferred Starting Agent" Clearable="true">
+                        <MudSelectItem T="string" Value="@("")">Auto</MudSelectItem>
+                        <MudSelectItem T="string" Value="@("FrontendDev")">FrontendDev</MudSelectItem>
+                        <MudSelectItem T="string" Value="@("BackendDev")">BackendDev</MudSelectItem>
+                        <MudSelectItem T="string" Value="@("Architecture")">Architecture</MudSelectItem>
+                    </MudSelect>
+                    
+                    <MudSlider @bind-Value="_maxAgents" Min="1" Max="10" Step="1" Class="mt-4">
+                        Max Agent Chain: @_maxAgents
+                    </MudSlider>
+
+                    <MudCheckBox @bind-Value="_notifyOnComplete" Label="Notify when complete" Class="mt-2" T="bool" />
+                </MudExpansionPanel>
+            </MudExpansionPanels>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">Cancel</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="Submit" 
+                   Disabled="@(!IsValid || _submitting || _budgetExceeded)">
+            @if (_submitting)
+            {
+                <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" />
+                <span>Creating...</span>
+            }
+            else
+            {
+                <span>Create Task</span>
+            }
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    private MudDialogInstance MudDialog { get; set; } = default!;
+
+    private string _title = "";
+    private string _description = "";
+    private string _priorityStr = "Medium";
+    private string _preferredAgentStr = "";
+    private int _maxAgents = 5;
+    private bool _notifyOnComplete = true;
+    private bool _submitting = false;
+    private bool _budgetExceeded = false;
+
+    private bool IsValid => !string.IsNullOrWhiteSpace(_title) && !string.IsNullOrWhiteSpace(_description);
+
+    protected override async Task OnInitializedAsync()
+    {
+        var budget = await BudgetService.GetBudgetAsync();
+        _budgetExceeded = budget?.DailyRemaining <= 0 || budget?.IsLimited == true;
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+
+    private async Task Submit()
+    {
+        if (!IsValid) return;
+
+        _submitting = true;
+
+        var priority = Enum.TryParse<TaskPriority>(_priorityStr, out var p) ? p : TaskPriority.Medium;
+        var request = new CreateTaskRequest
+        {
+            Title = _title,
+            Description = _description,
+            Priority = priority
+        };
+
+        var result = await TaskService.CreateTaskAsync(request);
+
+        _submitting = false;
+
+        if (result != null)
+        {
+            MudDialog.Close(DialogResult.Ok(result));
+        }
+    }
+}

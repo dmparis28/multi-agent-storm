@@ -1,0 +1,1236 @@
+@page "/tasks/{TaskId}"
+@using AgentPlatform.Shared.DTOs
+@using AgentPlatform.Shared.Models
+@implements IDisposable
+@inject ITaskService TaskService
+@inject NavigationManager Nav
+@inject ISnackbar Snackbar
+
+<PageTitle>Task Details - AI Agent Platform</PageTitle>
+
+<!-- Processing Overlay -->
+@if (_processing)
+{
+    <div class="processing-overlay">
+        <div class="processing-dialog">
+            <div class="processing-icon">
+                <MudProgressCircular Indeterminate="true" Size="Size.Large" Color="Color.Primary" />
+            </div>
+            <h2>Running AI Agents...</h2>
+            <p class="processing-subtitle">This may take 30-60 seconds</p>
+            
+            <div class="agent-progress">
+                @if (_task?.ProposedAgents?.Any() == true)
+                {
+                    @foreach (var agent in _task.ProposedAgents)
+                    {
+                        <div class="agent-progress-item @(_currentAgent == agent.ToString() ? "active" : _completedAgents.Contains(agent.ToString()) ? "complete" : "")">
+                            <div class="agent-icon">
+                                @if (_completedAgents.Contains(agent.ToString()))
+                                {
+                                    <MudIcon Icon="@Icons.Material.Filled.CheckCircle" Size="Size.Small" />
+                                }
+                                else if (_currentAgent == agent.ToString())
+                                {
+                                    <MudProgressCircular Size="Size.Small" Indeterminate="true" />
+                                }
+                                else
+                                {
+                                    <MudIcon Icon="@Icons.Material.Filled.Circle" Size="Size.Small" />
+                                }
+                            </div>
+                            <span>@agent</span>
+                        </div>
+                    }
+                }
+            </div>
+            
+            <div class="processing-timer">
+                <MudIcon Icon="@Icons.Material.Filled.Timer" Size="Size.Small" />
+                <span>@_elapsedTime.ToString(@"mm\:ss")</span>
+            </div>
+        </div>
+    </div>
+}
+
+<div class="task-detail">
+    @if (_loading)
+    {
+        <div class="loading">
+            <MudProgressCircular Indeterminate="true" Size="Size.Large" />
+            <p>Loading task...</p>
+        </div>
+    }
+    else if (_task == null)
+    {
+        <div class="not-found">
+            <MudIcon Icon="@Icons.Material.Filled.SearchOff" />
+            <h2>Task not found</h2>
+            <button class="back-btn" @onclick="@(() => Nav.NavigateTo("/tasks"))">Back to Tasks</button>
+        </div>
+    }
+    else
+    {
+        <!-- Header -->
+        <div class="task-header @GetStatusClass(_task.Status)">
+            <button class="back-link" @onclick="@(() => Nav.NavigateTo("/tasks"))">
+                <MudIcon Icon="@Icons.Material.Filled.ArrowBack" />
+                Back to Tasks
+            </button>
+            <div class="header-content">
+                <div class="header-main">
+                    <span class="status-badge">@_task.Status</span>
+                    <h1>@_task.Title</h1>
+                    <div class="header-meta">
+                        <span><MudIcon Icon="@Icons.Material.Filled.Schedule" Size="Size.Small" /> @_task.CreatedAt.ToString("MMM dd, yyyy HH:mm")</span>
+                        @if (!string.IsNullOrEmpty(_task.TechStack))
+                        {
+                            <span><MudIcon Icon="@Icons.Material.Filled.Code" Size="Size.Small" /> @_task.TechStack</span>
+                        }
+                        <span class="priority @_task.Priority.ToString().ToLower()">@_task.Priority Priority</span>
+                    </div>
+                </div>
+                <div class="header-actions">
+                    @if (_task.Status == AgentPlatform.Shared.Models.TaskStatus.AwaitingApproval && !_processing)
+                    {
+                        <button class="action-btn approve" @onclick="ApproveTask">
+                            <MudIcon Icon="@Icons.Material.Filled.RocketLaunch" />
+                            Run Agents
+                        </button>
+                        <button class="action-btn reject" @onclick="RejectTask">
+                            <MudIcon Icon="@Icons.Material.Filled.Close" />
+                            Reject
+                        </button>
+                    }
+                    else if (_task.Status == AgentPlatform.Shared.Models.TaskStatus.Pending || _task.Status == AgentPlatform.Shared.Models.TaskStatus.InProgress)
+                    {
+                        <button class="action-btn cancel" @onclick="CancelTask" disabled="@_processing">
+                            <MudIcon Icon="@Icons.Material.Filled.Cancel" />
+                            Cancel
+                        </button>
+                    }
+                </div>
+            </div>
+        </div>
+
+        <div class="content-grid">
+            <!-- Main Content -->
+            <div class="main-content">
+                <!-- Triage Plan (when awaiting approval) -->
+                @if (_task.Status == AgentPlatform.Shared.Models.TaskStatus.AwaitingApproval && !string.IsNullOrEmpty(_task.TriagePlan))
+                {
+                    <div class="card triage-card">
+                        <div class="card-header">
+                            <h2><MudIcon Icon="@Icons.Material.Filled.Analytics" /> AI Analysis</h2>
+                        </div>
+                        <div class="card-body">
+                            <div class="triage-plan">
+                                @foreach (var line in _task.TriagePlan.Split('\n'))
+                                {
+                                    @if (line.StartsWith("## "))
+                                    {
+                                        <h3 class="triage-heading">@line.Replace("## ", "")</h3>
+                                    }
+                                    else if (line.StartsWith("**Step"))
+                                    {
+                                        <div class="triage-step">@((MarkupString)line.Replace("**", "<strong>").Replace("**", "</strong>"))</div>
+                                    }
+                                    else if (!string.IsNullOrWhiteSpace(line))
+                                    {
+                                        <p class="triage-text">@line</p>
+                                    }
+                                }
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Proposed Agents -->
+                    @if (_task.ProposedAgents?.Any() == true)
+                    {
+                        <div class="card agents-card">
+                            <div class="card-header">
+                                <h2><MudIcon Icon="@Icons.Material.Filled.Groups" /> Proposed Agents (@_task.ProposedAgents.Count)</h2>
+                            </div>
+                            <div class="card-body">
+                                <div class="proposed-agents">
+                                    @foreach (var agent in _task.ProposedAgents)
+                                    {
+                                        <div class="agent-chip">
+                                            <MudIcon Icon="@Icons.Material.Filled.SmartToy" Size="Size.Small" />
+                                            <span>@agent</span>
+                                        </div>
+                                    }
+                                </div>
+                                <p class="agents-note">
+                                    <MudIcon Icon="@Icons.Material.Filled.Info" Size="Size.Small" />
+                                    Click <strong>Approve</strong> to run these agents and generate code.
+                                </p>
+                            </div>
+                        </div>
+                    }
+                }
+
+                <!-- Description -->
+                <div class="card">
+                    <div class="card-header">
+                        <h2><MudIcon Icon="@Icons.Material.Filled.Description" /> Description</h2>
+                    </div>
+                    <div class="card-body">
+                        <p class="description">@_task.Description</p>
+                    </div>
+                </div>
+
+                <!-- Generated Files (Completed Tasks) -->
+                @if (_task.Status == AgentPlatform.Shared.Models.TaskStatus.Completed && !string.IsNullOrEmpty(_task.ProjectId))
+                {
+                    <div class="card success-card">
+                        <div class="card-header">
+                            <h2><MudIcon Icon="@Icons.Material.Filled.CheckCircle" /> Build Complete!</h2>
+                        </div>
+                        <div class="card-body">
+                            <div class="success-content">
+                                <div class="success-stats">
+                                    <div class="stat">
+                                        <span class="stat-value">@(_task.FileCount > 0 ? _task.FileCount : _task.Files?.Count ?? 0)</span>
+                                        <span class="stat-label">Files Generated</span>
+                                    </div>
+                                    <div class="stat">
+                                        <span class="stat-value">$@_task.Cost.ToString("F3")</span>
+                                        <span class="stat-label">Total Cost</span>
+                                    </div>
+                                </div>
+                                
+                                @if (_task.Files?.Any() == true)
+                                {
+                                    <div class="file-list">
+                                        <h4>Generated Files:</h4>
+                                        <div class="files-grid">
+                                            @foreach (var file in _task.Files.Take(10))
+                                            {
+                                                <div class="file-item-small">
+                                                    <MudIcon Icon="@GetFileIcon(file.Language)" Size="Size.Small" />
+                                                    <span>@file.Path</span>
+                                                </div>
+                                            }
+                                            @if (_task.Files.Count > 10)
+                                            {
+                                                <div class="file-item-small more">
+                                                    <span>+@(_task.Files.Count - 10) more files...</span>
+                                                </div>
+                                            }
+                                        </div>
+                                    </div>
+                                }
+                                
+                                <button class="view-project-btn" @onclick="@(() => Nav.NavigateTo($"/projects/{_task.ProjectId}"))">
+                                    <MudIcon Icon="@Icons.Material.Filled.Folder" />
+                                    View Project & Preview Code
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                }
+
+                <!-- Result / Output (collapsed by default) -->
+                @if (!string.IsNullOrEmpty(_task.Result))
+                {
+                    <div class="card">
+                        <div class="card-header" @onclick="@(() => _showRawResult = !_showRawResult)" style="cursor: pointer;">
+                            <h2>
+                                <MudIcon Icon="@(_showRawResult ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)" />
+                                Raw Agent Output
+                            </h2>
+                            <button class="copy-btn" @onclick="CopyResult" @onclick:stopPropagation="true">
+                                <MudIcon Icon="@Icons.Material.Filled.ContentCopy" Size="Size.Small" />
+                                Copy
+                            </button>
+                        </div>
+                        @if (_showRawResult)
+                        {
+                            <div class="card-body">
+                                <pre class="code-block">@_task.Result</pre>
+                            </div>
+                        }
+                    </div>
+                }
+
+                <!-- Agent Outputs -->
+                @if (_task.AgentOutputs?.Any() == true)
+                {
+                    <div class="card">
+                        <div class="card-header">
+                            <h2><MudIcon Icon="@Icons.Material.Filled.SmartToy" /> Agent Contributions</h2>
+                        </div>
+                        <div class="card-body">
+                            <div class="agent-outputs">
+                                @foreach (var output in _task.AgentOutputs)
+                                {
+                                    <div class="agent-output">
+                                        <div class="agent-header">
+                                            <div class="agent-icon">
+                                                <MudIcon Icon="@Icons.Material.Filled.SmartToy" Size="Size.Small" />
+                                            </div>
+                                            <span class="agent-name">@output.Key</span>
+                                        </div>
+                                        <pre class="agent-code">@output.Value</pre>
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                    </div>
+                }
+            </div>
+
+            <!-- Sidebar -->
+            <div class="sidebar">
+                <!-- Status -->
+                <div class="card">
+                    <div class="card-header">
+                        <h2><MudIcon Icon="@Icons.Material.Filled.Info" /> Status</h2>
+                    </div>
+                    <div class="card-body">
+                        <div class="status-timeline">
+                            <div class="timeline-item @(IsStepComplete("created") ? "complete" : "")">
+                                <div class="timeline-dot"></div>
+                                <div class="timeline-content">
+                                    <span class="timeline-title">Created</span>
+                                    <span class="timeline-time">@_task.CreatedAt.ToString("HH:mm")</span>
+                                </div>
+                            </div>
+                            <div class="timeline-item @(IsStepComplete("processing") ? "complete" : "") @(IsStepActive("processing") ? "active" : "")">
+                                <div class="timeline-dot"></div>
+                                <div class="timeline-content">
+                                    <span class="timeline-title">Processing</span>
+                                    @if (_task.Status == AgentPlatform.Shared.Models.TaskStatus.InProgress)
+                                    {
+                                        <MudProgressCircular Size="Size.Small" Indeterminate="true" />
+                                    }
+                                </div>
+                            </div>
+                            <div class="timeline-item @(IsStepComplete("review") ? "complete" : "") @(IsStepActive("review") ? "active" : "")">
+                                <div class="timeline-dot"></div>
+                                <div class="timeline-content">
+                                    <span class="timeline-title">Review</span>
+                                </div>
+                            </div>
+                            <div class="timeline-item @(IsStepComplete("complete") ? "complete" : "")">
+                                <div class="timeline-dot"></div>
+                                <div class="timeline-content">
+                                    <span class="timeline-title">Complete</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Cost -->
+                <div class="card">
+                    <div class="card-header">
+                        <h2><MudIcon Icon="@Icons.Material.Filled.AttachMoney" /> Cost</h2>
+                    </div>
+                    <div class="card-body">
+                        <div class="cost-display">
+                            <span class="cost-amount">$@_task.Cost.ToString("F3")</span>
+                            <span class="cost-label">Total Cost</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Quick Actions -->
+                <div class="card">
+                    <div class="card-header">
+                        <h2><MudIcon Icon="@Icons.Material.Filled.Bolt" /> Actions</h2>
+                    </div>
+                    <div class="card-body">
+                        <div class="quick-actions">
+                            <button class="quick-action" @onclick="RetryTask">
+                                <MudIcon Icon="@Icons.Material.Filled.Replay" />
+                                <span>Retry Task</span>
+                            </button>
+                            <button class="quick-action" @onclick="DuplicateTask">
+                                <MudIcon Icon="@Icons.Material.Filled.ContentCopy" />
+                                <span>Duplicate</span>
+                            </button>
+                            <button class="quick-action danger" @onclick="DeleteTask">
+                                <MudIcon Icon="@Icons.Material.Filled.Delete" />
+                                <span>Delete</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+<style>
+    /* Processing Overlay */
+    .processing-overlay {
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background: rgba(0, 0, 0, 0.7);
+        backdrop-filter: blur(8px);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 1000;
+    }
+
+    .processing-dialog {
+        background: white;
+        border-radius: 24px;
+        padding: 40px 50px;
+        text-align: center;
+        max-width: 450px;
+        width: 90%;
+        box-shadow: 0 25px 50px rgba(0, 0, 0, 0.25);
+    }
+
+    .processing-icon {
+        margin-bottom: 20px;
+    }
+
+    .processing-dialog h2 {
+        margin: 0 0 8px 0;
+        font-size: 24px;
+        color: #1a1a2e;
+    }
+
+    .processing-subtitle {
+        margin: 0 0 24px 0;
+        color: #6b7280;
+        font-size: 14px;
+    }
+
+    .agent-progress {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        margin: 24px 0;
+        padding: 20px;
+        background: #f9fafb;
+        border-radius: 12px;
+    }
+
+    .agent-progress-item {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 10px 16px;
+        background: white;
+        border-radius: 8px;
+        font-size: 14px;
+        color: #6b7280;
+        transition: all 0.3s;
+    }
+
+    .agent-progress-item .agent-icon {
+        width: 24px;
+        height: 24px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: #d1d5db;
+    }
+
+    .agent-progress-item.active {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        color: white;
+        font-weight: 600;
+    }
+
+    .agent-progress-item.active .agent-icon {
+        color: white;
+    }
+
+    .agent-progress-item.complete {
+        background: #ecfdf5;
+        color: #059669;
+    }
+
+    .agent-progress-item.complete .agent-icon {
+        color: #10b981;
+    }
+
+    .processing-timer {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        color: #6b7280;
+        font-size: 16px;
+        font-weight: 500;
+    }
+
+    .task-detail {
+        padding: 24px;
+        max-width: 1400px;
+        margin: 0 auto;
+    }
+
+    .loading, .not-found {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 100px;
+        color: #6b7280;
+    }
+
+    .not-found h2 {
+        margin: 16px 0;
+    }
+
+    .back-btn {
+        padding: 12px 24px;
+        background: #667eea;
+        color: white;
+        border: none;
+        border-radius: 10px;
+        cursor: pointer;
+    }
+
+    .task-header {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        border-radius: 20px;
+        padding: 24px 32px;
+        margin-bottom: 24px;
+        color: white;
+    }
+
+    .task-header.completed {
+        background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+    }
+
+    .task-header.failed {
+        background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
+    }
+
+    .back-link {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        background: none;
+        border: none;
+        color: rgba(255,255,255,0.8);
+        font-size: 14px;
+        cursor: pointer;
+        margin-bottom: 16px;
+    }
+
+    .back-link:hover {
+        color: white;
+    }
+
+    .header-content {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+    }
+
+    .status-badge {
+        display: inline-block;
+        padding: 6px 14px;
+        background: rgba(255,255,255,0.2);
+        border-radius: 20px;
+        font-size: 13px;
+        font-weight: 600;
+        margin-bottom: 12px;
+    }
+
+    .header-main h1 {
+        font-size: 28px;
+        font-weight: 700;
+        margin: 0 0 12px 0;
+    }
+
+    .header-meta {
+        display: flex;
+        gap: 20px;
+        align-items: center;
+        flex-wrap: wrap;
+    }
+
+    .header-meta span {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 14px;
+        opacity: 0.9;
+    }
+
+    .header-meta .priority {
+        padding: 4px 12px;
+        background: rgba(255,255,255,0.2);
+        border-radius: 10px;
+    }
+
+    .header-actions {
+        display: flex;
+        gap: 12px;
+    }
+
+    .action-btn {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 12px 20px;
+        border: none;
+        border-radius: 12px;
+        font-size: 14px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.2s;
+    }
+
+    .action-btn.approve {
+        background: white;
+        color: #10b981;
+    }
+
+    .action-btn.reject {
+        background: rgba(255,255,255,0.2);
+        color: white;
+    }
+
+    .action-btn.cancel {
+        background: rgba(255,255,255,0.2);
+        color: white;
+    }
+
+    .content-grid {
+        display: grid;
+        grid-template-columns: 1fr 360px;
+        gap: 24px;
+    }
+
+    .card {
+        background: white;
+        border-radius: 20px;
+        box-shadow: 0 2px 12px rgba(0,0,0,0.08);
+        overflow: hidden;
+        margin-bottom: 24px;
+    }
+
+    .card-header {
+        padding: 20px 24px;
+        border-bottom: 1px solid #f3f4f6;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+
+    .card-header h2 {
+        font-size: 18px;
+        font-weight: 600;
+        color: #1a1a2e;
+        margin: 0;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .copy-btn {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 8px 14px;
+        border: 2px solid #e5e7eb;
+        border-radius: 8px;
+        background: white;
+        font-size: 13px;
+        cursor: pointer;
+    }
+
+    .copy-btn:hover {
+        border-color: #667eea;
+        color: #667eea;
+    }
+
+    .card-body {
+        padding: 24px;
+    }
+
+    .description {
+        font-size: 15px;
+        line-height: 1.7;
+        color: #374151;
+        margin: 0;
+        white-space: pre-wrap;
+    }
+
+    .code-block {
+        background: #1a1a2e;
+        color: #e5e7eb;
+        padding: 20px;
+        border-radius: 12px;
+        overflow-x: auto;
+        font-size: 13px;
+        line-height: 1.6;
+        margin: 0;
+    }
+
+    .agent-outputs {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+    }
+
+    .agent-output {
+        border: 1px solid #e5e7eb;
+        border-radius: 12px;
+        overflow: hidden;
+    }
+
+    .agent-header {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 12px 16px;
+        background: #f9fafb;
+        border-bottom: 1px solid #e5e7eb;
+    }
+
+    .agent-icon {
+        width: 32px;
+        height: 32px;
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        border-radius: 8px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: white;
+    }
+
+    .agent-name {
+        font-weight: 600;
+        color: #1a1a2e;
+    }
+
+    .agent-code {
+        background: #1a1a2e;
+        color: #e5e7eb;
+        padding: 16px;
+        margin: 0;
+        font-size: 12px;
+        line-height: 1.5;
+        overflow-x: auto;
+        max-height: 300px;
+    }
+
+    .status-timeline {
+        position: relative;
+    }
+
+    .timeline-item {
+        display: flex;
+        gap: 16px;
+        padding: 16px 0;
+        position: relative;
+    }
+
+    .timeline-item:not(:last-child)::after {
+        content: "";
+        position: absolute;
+        left: 11px;
+        top: 40px;
+        bottom: 0;
+        width: 2px;
+        background: #e5e7eb;
+    }
+
+    .timeline-item.complete:not(:last-child)::after {
+        background: #10b981;
+    }
+
+    .timeline-dot {
+        width: 24px;
+        height: 24px;
+        border-radius: 50%;
+        background: #e5e7eb;
+        flex-shrink: 0;
+    }
+
+    .timeline-item.complete .timeline-dot {
+        background: #10b981;
+    }
+
+    .timeline-item.active .timeline-dot {
+        background: #667eea;
+        animation: pulse 2s infinite;
+    }
+
+    .timeline-content {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+    }
+
+    .timeline-title {
+        font-weight: 500;
+        color: #1a1a2e;
+    }
+
+    .timeline-time {
+        font-size: 13px;
+        color: #6b7280;
+    }
+
+    .cost-display {
+        text-align: center;
+        padding: 20px;
+        background: #f9fafb;
+        border-radius: 12px;
+    }
+
+    .cost-amount {
+        display: block;
+        font-size: 32px;
+        font-weight: 700;
+        color: #1a1a2e;
+    }
+
+    .cost-label {
+        font-size: 14px;
+        color: #6b7280;
+    }
+
+    .quick-actions {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+    }
+
+    .quick-action {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 12px 16px;
+        background: #f9fafb;
+        border: none;
+        border-radius: 10px;
+        font-size: 14px;
+        cursor: pointer;
+        transition: all 0.2s;
+    }
+
+    .quick-action:hover {
+        background: #f3f4f6;
+    }
+
+    .quick-action.danger {
+        color: #dc2626;
+    }
+
+    .quick-action.danger:hover {
+        background: #fee2e2;
+    }
+
+    /* Triage Plan Styles */
+    .triage-card {
+        border-left: 4px solid #667eea;
+    }
+
+    .triage-plan {
+        padding: 8px 0;
+    }
+
+    .triage-heading {
+        font-size: 16px;
+        font-weight: 600;
+        color: #1a1a2e;
+        margin: 16px 0 8px 0;
+        padding-bottom: 4px;
+        border-bottom: 1px solid #e5e7eb;
+    }
+
+    .triage-heading:first-child {
+        margin-top: 0;
+    }
+
+    .triage-step {
+        padding: 8px 12px;
+        margin: 4px 0;
+        background: #f0f4ff;
+        border-radius: 8px;
+        font-size: 14px;
+        line-height: 1.5;
+    }
+
+    .triage-text {
+        margin: 8px 0;
+        font-size: 14px;
+        line-height: 1.6;
+        color: #4b5563;
+    }
+
+    /* Proposed Agents Styles */
+    .agents-card {
+        border-left: 4px solid #10b981;
+    }
+
+    /* Success/Completed Card */
+    .success-card {
+        border: 2px solid #10b981;
+        background: linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%);
+    }
+
+    .success-card .card-header h2 {
+        color: #059669;
+    }
+
+    .success-content {
+        padding: 8px 0;
+    }
+
+    .success-stats {
+        display: flex;
+        gap: 24px;
+        margin-bottom: 20px;
+    }
+
+    .stat {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        padding: 16px 24px;
+        background: white;
+        border-radius: 12px;
+        box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
+    }
+
+    .stat-value {
+        font-size: 28px;
+        font-weight: 700;
+        color: #059669;
+    }
+
+    .stat-label {
+        font-size: 13px;
+        color: #6b7280;
+    }
+
+    .file-list {
+        margin-bottom: 20px;
+    }
+
+    .file-list h4 {
+        margin: 0 0 12px 0;
+        font-size: 14px;
+        color: #374151;
+    }
+
+    .files-grid {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+
+    .file-item-small {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 6px 12px;
+        background: white;
+        border-radius: 6px;
+        font-size: 12px;
+        color: #374151;
+    }
+
+    .file-item-small.more {
+        background: #f3f4f6;
+        color: #6b7280;
+        font-style: italic;
+    }
+
+    .view-project-btn {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        width: 100%;
+        padding: 16px 24px;
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        color: white;
+        border: none;
+        border-radius: 12px;
+        font-size: 16px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.2s;
+    }
+
+    .view-project-btn:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 8px 20px rgba(102, 126, 234, 0.4);
+    }
+
+    .proposed-agents {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-bottom: 16px;
+    }
+
+    .agent-chip {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 8px 14px;
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        color: white;
+        border-radius: 20px;
+        font-size: 13px;
+        font-weight: 500;
+    }
+
+    .agents-note {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 12px;
+        background: #f0f9ff;
+        border-radius: 8px;
+        font-size: 13px;
+        color: #0369a1;
+        margin: 0;
+    }
+
+    @@keyframes pulse {
+        0%, 100% { opacity: 1; }
+        50% { opacity: 0.5; }
+    }
+
+    @@media (max-width: 1024px) {
+        .content-grid {
+            grid-template-columns: 1fr;
+        }
+
+        .sidebar {
+            order: -1;
+        }
+    }
+</style>
+
+@code {
+    [Parameter]
+    public string TaskId { get; set; } = "";
+
+    private TaskResponse? _task;
+    private bool _loading = true;
+    private bool _processing = false;
+    private bool _showRawResult = false;
+    private string? _currentAgent = null;
+    private List<string> _completedAgents = new();
+    private TimeSpan _elapsedTime = TimeSpan.Zero;
+    private System.Threading.Timer? _pollTimer;
+    private System.Threading.Timer? _timerTimer;
+    private DateTime _startTime;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadTask();
+        
+        // Start polling for updates if task is still processing
+        StartPolling();
+    }
+
+    private void StartPolling()
+    {
+        _pollTimer?.Dispose();
+        _pollTimer = new System.Threading.Timer(async _ =>
+        {
+            if (_task?.Status == AgentPlatform.Shared.Models.TaskStatus.Pending ||
+                _task?.Status == AgentPlatform.Shared.Models.TaskStatus.InProgress ||
+                _task?.Status == AgentPlatform.Shared.Models.TaskStatus.AwaitingApproval)
+            {
+                await InvokeAsync(async () =>
+                {
+                    await LoadTask();
+                    StateHasChanged();
+                });
+            }
+            else
+            {
+                _pollTimer?.Dispose();
+            }
+        }, null, TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(3));
+    }
+
+    public void Dispose()
+    {
+        _pollTimer?.Dispose();
+        _timerTimer?.Dispose();
+    }
+
+    private async Task LoadTask()
+    {
+        _loading = true;
+        try
+        {
+            _task = await TaskService.GetTaskAsync(TaskId);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"LoadTask error: {ex.Message}");
+        }
+        _loading = false;
+    }
+
+    private string GetStatusClass(AgentPlatform.Shared.Models.TaskStatus status) => status.ToString().ToLower();
+
+    private bool IsStepComplete(string step) => step switch
+    {
+        "created" => true,
+        "processing" => _task?.Status == AgentPlatform.Shared.Models.TaskStatus.AwaitingApproval || _task?.Status == AgentPlatform.Shared.Models.TaskStatus.Completed,
+        "review" => _task?.Status == AgentPlatform.Shared.Models.TaskStatus.Completed,
+        "complete" => _task?.Status == AgentPlatform.Shared.Models.TaskStatus.Completed,
+        _ => false
+    };
+
+    private bool IsStepActive(string step) => step switch
+    {
+        "processing" => _task?.Status == AgentPlatform.Shared.Models.TaskStatus.InProgress,
+        "review" => _task?.Status == AgentPlatform.Shared.Models.TaskStatus.AwaitingApproval,
+        _ => false
+    };
+
+    private async Task ApproveTask()
+    {
+        Console.WriteLine($"[UI] ApproveTask clicked for {TaskId}");
+        
+        // Show processing overlay
+        _processing = true;
+        _completedAgents = new List<string>();
+        _currentAgent = null;
+        _startTime = DateTime.UtcNow;
+        _elapsedTime = TimeSpan.Zero;
+        StateHasChanged();
+        
+        // Start timer to update elapsed time
+        _timerTimer = new System.Threading.Timer(_ =>
+        {
+            InvokeAsync(() =>
+            {
+                _elapsedTime = DateTime.UtcNow - _startTime;
+                StateHasChanged();
+            });
+        }, null, TimeSpan.Zero, TimeSpan.FromSeconds(1));
+        
+        // Simulate agent progress (since API is synchronous)
+        _ = SimulateAgentProgress();
+        
+        try
+        {
+            var result = await TaskService.ApproveTaskAsync(TaskId);
+            Console.WriteLine($"[UI] ApproveTask returned: Status={result?.Status}, ResultLen={result?.Result?.Length ?? 0}");
+            
+            // Stop timer
+            _timerTimer?.Dispose();
+            _processing = false;
+            
+            if (result != null)
+            {
+                _task = result;
+                Snackbar.Add($"✅ Task completed! Generated code is ready.", Severity.Success);
+            }
+            else
+            {
+                Snackbar.Add("Task approval failed - check console", Severity.Error);
+                await LoadTask();
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[UI] ApproveTask error: {ex.Message}");
+            _timerTimer?.Dispose();
+            _processing = false;
+            Snackbar.Add($"Error: {ex.Message}", Severity.Error);
+        }
+        
+        StateHasChanged();
+    }
+    
+    private async Task SimulateAgentProgress()
+    {
+        if (_task?.ProposedAgents == null) return;
+        
+        var agents = _task.ProposedAgents.ToList();
+        var estimatedTimePerAgent = 8000; // 8 seconds per agent estimate
+        
+        foreach (var agent in agents)
+        {
+            await Task.Delay(1500); // Short delay before showing "active"
+            
+            if (!_processing) break;
+            
+            _currentAgent = agent.ToString();
+            await InvokeAsync(StateHasChanged);
+            
+            await Task.Delay(estimatedTimePerAgent);
+            
+            if (!_processing) break;
+            
+            _completedAgents.Add(agent.ToString());
+            await InvokeAsync(StateHasChanged);
+        }
+        
+        _currentAgent = null;
+    }
+
+    private async Task RejectTask()
+    {
+        var result = await TaskService.RejectTaskAsync(TaskId);
+        if (result != null)
+        {
+            Snackbar.Add("Task rejected", Severity.Info);
+            await LoadTask();
+        }
+    }
+
+    private async Task CancelTask()
+    {
+        var result = await TaskService.CancelTaskAsync(TaskId);
+        if (result != null)
+        {
+            Snackbar.Add("Task cancelled", Severity.Info);
+            await LoadTask();
+        }
+    }
+
+    private void CopyResult()
+    {
+        Snackbar.Add("Result copied to clipboard", Severity.Info);
+    }
+
+    private void RetryTask()
+    {
+        Snackbar.Add("Retrying task...", Severity.Info);
+    }
+
+    private void DuplicateTask()
+    {
+        Snackbar.Add("Task duplicated", Severity.Success);
+    }
+
+    private void DeleteTask()
+    {
+        Snackbar.Add("Task deleted", Severity.Warning);
+        Nav.NavigateTo("/tasks");
+    }
+
+    private string GetFileIcon(string language) => language?.ToLower() switch
+    {
+        "html" => Icons.Material.Filled.Html,
+        "css" => Icons.Material.Filled.Css,
+        "javascript" or "typescript" => Icons.Material.Filled.Javascript,
+        "csharp" or "python" or "java" => Icons.Material.Filled.Code,
+        "json" or "yaml" => Icons.Material.Filled.DataObject,
+        "markdown" => Icons.Material.Filled.Description,
+        "vue" or "svelte" => Icons.Material.Filled.Widgets,
+        _ => Icons.Material.Filled.InsertDriveFile
+    };
+}

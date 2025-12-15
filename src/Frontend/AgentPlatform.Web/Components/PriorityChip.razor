@@ -1,0 +1,26 @@
+@using AgentPlatform.Shared.Models
+
+<MudChip Color="@GetColor()" Size="Size.Small" Icon="@GetIcon()">@Priority</MudChip>
+
+@code {
+    [Parameter]
+    public TaskPriority Priority { get; set; }
+
+    private Color GetColor() => Priority switch
+    {
+        TaskPriority.Low => Color.Info,
+        TaskPriority.Medium => Color.Warning,
+        TaskPriority.High => Color.Error,
+        TaskPriority.Critical => Color.Error,
+        _ => Color.Default
+    };
+
+    private string GetIcon() => Priority switch
+    {
+        TaskPriority.Low => Icons.Material.Filled.KeyboardArrowDown,
+        TaskPriority.Medium => Icons.Material.Filled.Remove,
+        TaskPriority.High => Icons.Material.Filled.KeyboardArrowUp,
+        TaskPriority.Critical => Icons.Material.Filled.PriorityHigh,
+        _ => Icons.Material.Filled.Remove
+    };
+}

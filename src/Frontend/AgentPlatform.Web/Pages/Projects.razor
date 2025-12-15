@@ -1,0 +1,758 @@
+@page "/projects"
+@using AgentPlatform.Shared.DTOs
+@using AgentPlatform.Shared.Models
+@implements IDisposable
+@inject IProjectService ProjectService
+@inject ITaskService TaskService
+@inject NavigationManager Navigation
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
+
+<PageTitle>Projects - AI Agent Platform</PageTitle>
+
+<div class="projects-page">
+    <!-- Header Section -->
+    <div class="page-header">
+        <div class="header-content">
+            <div class="header-text">
+                <h1 class="page-title">Projects</h1>
+                <p class="page-subtitle">Manage your AI-powered development projects</p>
+            </div>
+            <MudButton Variant="Variant.Filled" Class="create-btn" OnClick="@OpenCreateDialog"
+                       StartIcon="@Icons.Material.Filled.Add" Size="Size.Large">
+                New Project
+            </MudButton>
+        </div>
+    </div>
+
+    <!-- Stats Bar -->
+    <div class="stats-bar">
+        <div class="stat-item">
+            <MudIcon Icon="@Icons.Material.Filled.Folder" Class="stat-icon" />
+            <div class="stat-content">
+                <span class="stat-value">@_projects.Count</span>
+                <span class="stat-label">Total Projects</span>
+            </div>
+        </div>
+        <div class="stat-item">
+            <MudIcon Icon="@Icons.Material.Filled.CheckCircle" Class="stat-icon success" />
+            <div class="stat-content">
+                <span class="stat-value">@_projects.Count(p => p.Status == ProjectStatus.Active)</span>
+                <span class="stat-label">Active</span>
+            </div>
+        </div>
+        <div class="stat-item">
+            <MudIcon Icon="@Icons.Material.Filled.InsertDriveFile" Class="stat-icon info" />
+            <div class="stat-content">
+                <span class="stat-value">@_projects.Sum(p => p.FileCount)</span>
+                <span class="stat-label">Files Generated</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Content -->
+    @if (_loading)
+    {
+        <div class="loading-container">
+            <MudProgressCircular Color="Color.Primary" Indeterminate="true" Size="Size.Large" />
+            <p>Loading projects...</p>
+        </div>
+    }
+    else if (_projects.Count == 0)
+    {
+        <div class="empty-state">
+            <div class="empty-icon">
+                <MudIcon Icon="@Icons.Material.Filled.RocketLaunch" Style="font-size: 64px;" />
+            </div>
+            <h2>Start Your First Project</h2>
+            <p>Create a project and let AI agents build your application</p>
+            <MudButton Variant="Variant.Filled" Class="create-btn" Size="Size.Large" OnClick="@OpenCreateDialog"
+                       StartIcon="@Icons.Material.Filled.Add">
+                Create Your First Project
+            </MudButton>
+        </div>
+    }
+    else
+    {
+        <div class="projects-grid">
+            @foreach (var project in _projects.OrderByDescending(p => p.UpdatedAt))
+            {
+                <div class="project-card" @onclick="@(() => Navigation.NavigateTo($"/projects/{project.Id}"))">
+                    <div class="card-header">
+                        <div class="card-icon @GetStackClass(project.TechStack)">
+                            <MudIcon Icon="@GetStackIcon(project.TechStack)" />
+                        </div>
+                        <div class="card-badge @GetStatusClass(project.Status)">
+                            @project.Status
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        <h3 class="card-title">@project.Name</h3>
+                        <p class="card-description">@(string.IsNullOrEmpty(project.Description) ? "No description" : project.Description)</p>
+                        <div class="card-tech">
+                            <MudChip T="string" Size="Size.Small" Class="tech-chip">@project.TechStack</MudChip>
+                        </div>
+                    </div>
+                    <div class="card-footer">
+                        <div class="card-stats">
+                            <span class="card-stat">
+                                <MudIcon Icon="@Icons.Material.Filled.Task" Size="Size.Small" />
+                                @project.TaskCount tasks
+                            </span>
+                            <span class="card-stat">
+                                <MudIcon Icon="@Icons.Material.Filled.Code" Size="Size.Small" />
+                                @project.FileCount files
+                            </span>
+                        </div>
+                        <div class="card-actions">
+                            <MudIconButton Icon="@Icons.Material.Filled.OpenInNew" Size="Size.Small" 
+                                          OnClick="@(() => Navigation.NavigateTo($"/projects/{project.Id}"))"
+                                          OnClickStopPropagation="true" />
+                            <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error"
+                                          OnClick="@(() => DeleteProject(project.Id))"
+                                          OnClickStopPropagation="true" />
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+<!-- Create Project Dialog -->
+@if (_showCreateDialog)
+{
+    <div class="dialog-overlay" @onclick="CloseDialog">
+        <div class="dialog-container" @onclick:stopPropagation="true">
+            <div class="dialog-header">
+                <MudIcon Icon="@Icons.Material.Filled.CreateNewFolder" Class="dialog-icon" />
+                <h2>Create New Project</h2>
+                <p>Set up a new AI-powered development project</p>
+            </div>
+            <div class="dialog-content">
+                <div class="form-group">
+                    <label>Project Name</label>
+                    <input type="text" @bind="_newProjectName" placeholder="My Awesome App" class="form-input" />
+                </div>
+                <div class="form-group">
+                    <label>Description</label>
+                    <textarea @bind="_newProjectDescription" placeholder="What are you building?" rows="3" class="form-input"></textarea>
+                </div>
+                <div class="form-group">
+                    <label>Tech Stack</label>
+                    <div class="stack-grid">
+                        @foreach (var stack in _stacks)
+                        {
+                            <div class="stack-option @(_newProjectStack == stack.Value ? "selected" : "")" 
+                                 @onclick="@(() => _newProjectStack = stack.Value)">
+                                <MudIcon Icon="@stack.Icon" />
+                                <span>@stack.Name</span>
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+            <div class="dialog-actions">
+                <button class="btn-secondary" @onclick="CloseDialog" disabled="@_creating">Cancel</button>
+                <button class="btn-primary" @onclick="CreateProject" disabled="@(string.IsNullOrWhiteSpace(_newProjectName) || _creating)">
+                    @if (_creating)
+                    {
+                        <MudProgressCircular Size="Size.Small" Indeterminate="true" Style="color: white;" />
+                        <span>Building... (30-60s)</span>
+                    }
+                    else
+                    {
+                        <MudIcon Icon="@Icons.Material.Filled.RocketLaunch" Size="Size.Small" />
+                        <span>Create Project</span>
+                    }
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+<style>
+    .projects-page {
+        padding: 24px;
+        max-width: 1400px;
+        margin: 0 auto;
+    }
+
+    .page-header {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        border-radius: 20px;
+        padding: 32px;
+        margin-bottom: 24px;
+        color: white;
+    }
+
+    .header-content {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 16px;
+    }
+
+    .page-title {
+        font-size: 32px;
+        font-weight: 700;
+        margin: 0 0 8px 0;
+    }
+
+    .page-subtitle {
+        font-size: 16px;
+        opacity: 0.9;
+        margin: 0;
+    }
+
+    .create-btn {
+        background: white !important;
+        color: #667eea !important;
+        font-weight: 600 !important;
+        padding: 12px 24px !important;
+        border-radius: 12px !important;
+        text-transform: none !important;
+        box-shadow: 0 4px 15px rgba(0,0,0,0.2) !important;
+    }
+
+    .create-btn:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 6px 20px rgba(0,0,0,0.25) !important;
+    }
+
+    .stats-bar {
+        display: flex;
+        gap: 16px;
+        margin-bottom: 24px;
+        flex-wrap: wrap;
+    }
+
+    .stat-item {
+        background: white;
+        border-radius: 16px;
+        padding: 20px 24px;
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        flex: 1;
+        min-width: 180px;
+        box-shadow: 0 2px 12px rgba(0,0,0,0.08);
+    }
+
+    .stat-icon {
+        font-size: 32px !important;
+        color: #667eea;
+    }
+
+    .stat-icon.success { color: #10b981; }
+    .stat-icon.info { color: #3b82f6; }
+
+    .stat-content {
+        display: flex;
+        flex-direction: column;
+    }
+
+    .stat-value {
+        font-size: 28px;
+        font-weight: 700;
+        color: #1a1a2e;
+    }
+
+    .stat-label {
+        font-size: 13px;
+        color: #666;
+    }
+
+    .loading-container {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 80px;
+        color: #666;
+    }
+
+    .empty-state {
+        background: white;
+        border-radius: 24px;
+        padding: 80px 40px;
+        text-align: center;
+        box-shadow: 0 2px 12px rgba(0,0,0,0.08);
+    }
+
+    .empty-icon {
+        width: 120px;
+        height: 120px;
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        margin: 0 auto 24px;
+        color: white;
+    }
+
+    .empty-state h2 {
+        font-size: 24px;
+        font-weight: 700;
+        color: #1a1a2e;
+        margin: 0 0 8px 0;
+    }
+
+    .empty-state p {
+        color: #666;
+        margin: 0 0 24px 0;
+    }
+
+    .projects-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+        gap: 20px;
+    }
+
+    .project-card {
+        background: white;
+        border-radius: 16px;
+        overflow: hidden;
+        cursor: pointer;
+        transition: all 0.3s ease;
+        box-shadow: 0 2px 12px rgba(0,0,0,0.08);
+    }
+
+    .project-card:hover {
+        transform: translateY(-4px);
+        box-shadow: 0 12px 40px rgba(0,0,0,0.15);
+    }
+
+    .card-header {
+        padding: 20px;
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+    }
+
+    .card-icon {
+        width: 48px;
+        height: 48px;
+        border-radius: 12px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: white;
+    }
+
+    .card-icon.react { background: linear-gradient(135deg, #61dafb 0%, #21a0c4 100%); }
+    .card-icon.vue { background: linear-gradient(135deg, #42b883 0%, #347e5c 100%); }
+    .card-icon.nextjs { background: linear-gradient(135deg, #000 0%, #333 100%); }
+    .card-icon.vanilla { background: linear-gradient(135deg, #f7df1e 0%, #d4a800 100%); }
+    .card-icon.dotnet { background: linear-gradient(135deg, #512bd4 0%, #3a1d9c 100%); }
+    .card-icon.python { background: linear-gradient(135deg, #3776ab 0%, #ffd43b 100%); }
+    .card-icon.mern { background: linear-gradient(135deg, #68a063 0%, #3c873a 100%); }
+    .card-icon.svelte { background: linear-gradient(135deg, #ff3e00 0%, #c72e00 100%); }
+
+    .card-badge {
+        padding: 4px 12px;
+        border-radius: 20px;
+        font-size: 12px;
+        font-weight: 600;
+    }
+
+    .card-badge.active { background: #dcfce7; color: #166534; }
+    .card-badge.completed { background: #dbeafe; color: #1e40af; }
+    .card-badge.archived { background: #f3f4f6; color: #6b7280; }
+
+    .card-body {
+        padding: 0 20px 16px;
+    }
+
+    .card-title {
+        font-size: 18px;
+        font-weight: 700;
+        color: #1a1a2e;
+        margin: 0 0 8px 0;
+    }
+
+    .card-description {
+        font-size: 14px;
+        color: #666;
+        margin: 0 0 12px 0;
+        line-height: 1.5;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+    }
+
+    .tech-chip {
+        background: #f3f4f6 !important;
+        color: #374151 !important;
+        font-weight: 500 !important;
+    }
+
+    .card-footer {
+        padding: 16px 20px;
+        background: #f9fafb;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+
+    .card-stats {
+        display: flex;
+        gap: 16px;
+    }
+
+    .card-stat {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        font-size: 13px;
+        color: #666;
+    }
+
+    .card-actions {
+        display: flex;
+        gap: 4px;
+    }
+
+    /* Dialog Styles */
+    .dialog-overlay {
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background: rgba(0,0,0,0.5);
+        backdrop-filter: blur(4px);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 9999;
+        padding: 20px;
+    }
+
+    .dialog-container {
+        background: white;
+        border-radius: 24px;
+        width: 100%;
+        max-width: 520px;
+        max-height: 90vh;
+        overflow-y: auto;
+        animation: slideUp 0.3s ease;
+    }
+
+    @@keyframes slideUp {
+        from { opacity: 0; transform: translateY(20px); }
+        to { opacity: 1; transform: translateY(0); }
+    }
+
+    .dialog-header {
+        padding: 32px 32px 24px;
+        text-align: center;
+        border-bottom: 1px solid #eee;
+    }
+
+    .dialog-icon {
+        font-size: 48px !important;
+        color: #667eea;
+        margin-bottom: 16px;
+    }
+
+    .dialog-header h2 {
+        font-size: 24px;
+        font-weight: 700;
+        color: #1a1a2e;
+        margin: 0 0 8px 0;
+    }
+
+    .dialog-header p {
+        color: #666;
+        margin: 0;
+    }
+
+    .dialog-content {
+        padding: 24px 32px;
+    }
+
+    .form-group {
+        margin-bottom: 20px;
+    }
+
+    .form-group label {
+        display: block;
+        font-size: 14px;
+        font-weight: 600;
+        color: #374151;
+        margin-bottom: 8px;
+    }
+
+    .form-input {
+        width: 100%;
+        padding: 12px 16px;
+        border: 2px solid #e5e7eb;
+        border-radius: 12px;
+        font-size: 15px;
+        transition: border-color 0.2s;
+        outline: none;
+        font-family: inherit;
+        box-sizing: border-box;
+    }
+
+    .form-input:focus {
+        border-color: #667eea;
+    }
+
+    textarea.form-input {
+        resize: vertical;
+        min-height: 80px;
+    }
+
+    .stack-grid {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 12px;
+    }
+
+    .stack-option {
+        padding: 16px;
+        border: 2px solid #e5e7eb;
+        border-radius: 12px;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        cursor: pointer;
+        transition: all 0.2s;
+    }
+
+    .stack-option:hover {
+        border-color: #667eea;
+        background: #f8f9ff;
+    }
+
+    .stack-option.selected {
+        border-color: #667eea;
+        background: #f0f3ff;
+    }
+
+    .stack-option span {
+        font-weight: 500;
+        color: #374151;
+    }
+
+    .dialog-actions {
+        padding: 20px 32px 32px;
+        display: flex;
+        gap: 12px;
+        justify-content: flex-end;
+    }
+
+    .btn-secondary {
+        padding: 12px 24px;
+        border: 2px solid #e5e7eb;
+        border-radius: 12px;
+        background: white;
+        font-size: 15px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.2s;
+    }
+
+    .btn-secondary:hover {
+        background: #f9fafb;
+    }
+
+    .btn-primary {
+        padding: 12px 24px;
+        border: none;
+        border-radius: 12px;
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        color: white;
+        font-size: 15px;
+        font-weight: 600;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        transition: all 0.2s;
+    }
+
+    .btn-primary:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 4px 15px rgba(102, 126, 234, 0.4);
+    }
+
+    .btn-primary:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+        transform: none;
+    }
+</style>
+
+@code {
+    private List<ProjectListResponse> _projects = new();
+    private bool _loading = true;
+    private bool _showCreateDialog = false;
+    private string _newProjectName = "";
+    private string _newProjectDescription = "";
+    private string _newProjectStack = "vanilla";
+    
+    // Progress tracking
+    private bool _showProgress = false;
+    private string? _buildingTaskId = null;
+    private string? _buildingProjectId = null;
+    private TaskProgressResponse? _currentProgress;
+    private Timer? _progressTimer;
+
+    private List<(string Value, string Name, string Icon)> _stacks = new()
+    {
+        ("vanilla", "HTML/CSS/JS", Icons.Material.Filled.Web),
+        ("react", "React", Icons.Material.Filled.Code),
+        ("vue", "Vue.js", Icons.Material.Filled.ViewInAr),
+        ("nextjs", "Next.js", Icons.Material.Filled.Speed),
+        ("svelte", "Svelte", Icons.Material.Filled.Bolt),
+        ("dotnet-blazor", ".NET Blazor", Icons.Material.Filled.Memory),
+        ("python-fastapi", "Python FastAPI", Icons.Material.Filled.DataObject),
+        ("mern", "MERN Stack", Icons.Material.Filled.Layers)
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadProjects();
+    }
+
+    public void Dispose()
+    {
+        _progressTimer?.Dispose();
+    }
+
+    private async Task LoadProjects()
+    {
+        _loading = true;
+        try
+        {
+            _projects = await ProjectService.GetProjectsAsync();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"LoadProjects error: {ex.Message}");
+        }
+        _loading = false;
+    }
+
+    private void OpenCreateDialog()
+    {
+        Console.WriteLine("OpenCreateDialog called");
+        _newProjectName = "";
+        _newProjectDescription = "";
+        _newProjectStack = "vanilla";
+        _showCreateDialog = true;
+    }
+
+    private void CloseDialog()
+    {
+        _showCreateDialog = false;
+    }
+
+    private bool _creating = false;
+
+    private async Task CreateProject()
+    {
+        if (string.IsNullOrWhiteSpace(_newProjectName) || _creating) return;
+
+        _creating = true;
+        _showCreateDialog = false;
+        StateHasChanged();
+
+        try
+        {
+            // Create project (returns immediately, workflow runs in background)
+            var project = await ProjectService.CreateProjectAsync(new CreateProjectRequest
+            {
+                Name = _newProjectName,
+                Description = _newProjectDescription,
+                TechStack = _newProjectStack
+            });
+
+            if (project != null)
+            {
+                // API runs synchronously now - project is already built
+                Snackbar.Add($"Project created with {project.FileCount} files!", Severity.Success);
+                Navigation.NavigateTo($"/projects/{project.Id}");
+            }
+            else
+            {
+                Snackbar.Add("Failed to create project", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"CreateProject error: {ex.Message}");
+            Snackbar.Add($"Error: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _creating = false;
+        }
+    }
+
+    private async Task OnBuildComplete()
+    {
+        _showProgress = false;
+        _progressTimer?.Dispose();
+        
+        if (!string.IsNullOrEmpty(_buildingProjectId))
+        {
+            Navigation.NavigateTo($"/projects/{_buildingProjectId}");
+        }
+        else
+        {
+            await LoadProjects();
+        }
+    }
+
+    private async Task DeleteProject(string id)
+    {
+        var confirm = await DialogService.ShowMessageBox(
+            "Delete Project",
+            "Are you sure you want to delete this project? This cannot be undone.",
+            "Delete", "Cancel");
+
+        if (confirm == true)
+        {
+            await ProjectService.DeleteProjectAsync(id);
+            Snackbar.Add("Project deleted", Severity.Info);
+            await LoadProjects();
+        }
+    }
+
+    private string GetStackIcon(string stack) => stack?.ToLower() switch
+    {
+        "react" or "nextjs" => Icons.Material.Filled.Code,
+        "vue" => Icons.Material.Filled.ViewInAr,
+        "dotnet-blazor" => Icons.Material.Filled.Memory,
+        "python-fastapi" => Icons.Material.Filled.DataObject,
+        "svelte" => Icons.Material.Filled.Bolt,
+        "mern" => Icons.Material.Filled.Layers,
+        _ => Icons.Material.Filled.Web
+    };
+
+    private string GetStackClass(string stack) => stack?.ToLower() switch
+    {
+        "react" => "react",
+        "vue" => "vue",
+        "nextjs" => "nextjs",
+        "dotnet-blazor" => "dotnet",
+        "python-fastapi" => "python",
+        "svelte" => "svelte",
+        "mern" => "mern",
+        _ => "vanilla"
+    };
+
+    private string GetStatusClass(ProjectStatus status) => status switch
+    {
+        ProjectStatus.Active => "active",
+        ProjectStatus.Completed => "completed",
+        _ => "archived"
+    };
+}

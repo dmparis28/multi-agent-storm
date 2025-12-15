@@ -1,0 +1,62 @@
+﻿# Build outputs
+bin/
+obj/
+out/
+publish/
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# NuGet
+packages/
+*.nupkg
+project.lock.json
+project.fragment.lock.json
+
+# Azure Functions - CONTAINS API KEYS
+local.settings.json
+appsettings.Development.json
+appsettings.Local.json
+
+# Secrets - NEVER COMMIT
+*.pfx
+*.key
+*.pem
+secrets.json
+secrets/
+.env
+.env.*
+!.env.example
+
+# API Keys patterns
+**/appsettings.*.json
+!**/appsettings.json
+
+# User data
+*.db
+*.sqlite
+
+# Logs
+logs/
+*.log
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Node
+node_modules/
+npm-debug.log
+
+# Test results
+TestResults/
+coverage/
+
+# Terraform state
+*.tfstate
+*.tfstate.*
+.terraform/

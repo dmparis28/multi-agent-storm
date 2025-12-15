@@ -1,0 +1,19 @@
+@using AgentPlatform.Shared.Models
+
+<MudChip Color="@GetColor()" Size="Size.Small">@Status</MudChip>
+
+@code {
+    [Parameter]
+    public AgentPlatform.Shared.Models.TaskStatus Status { get; set; }
+
+    private Color GetColor() => Status switch
+    {
+        AgentPlatform.Shared.Models.TaskStatus.Pending => Color.Default,
+        AgentPlatform.Shared.Models.TaskStatus.Queued => Color.Info,
+        AgentPlatform.Shared.Models.TaskStatus.InProgress => Color.Primary,
+        AgentPlatform.Shared.Models.TaskStatus.Completed => Color.Success,
+        AgentPlatform.Shared.Models.TaskStatus.Failed => Color.Error,
+        AgentPlatform.Shared.Models.TaskStatus.Cancelled => Color.Warning,
+        _ => Color.Default
+    };
+}

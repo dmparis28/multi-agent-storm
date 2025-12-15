@@ -1,0 +1,162 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+
+html, body {
+    font-family: 'Inter', 'Roboto', sans-serif;
+    background: #f5f7fa;
+}
+
+/* Smooth scrolling */
+html {
+    scroll-behavior: smooth;
+}
+
+/* Loading screen */
+.loading-screen {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 100vh;
+    background: linear-gradient(135deg, #1a237e 0%, #0d47a1 100%);
+}
+
+.loading-progress {
+    width: 100px;
+    height: 100px;
+}
+
+.loading-progress circle {
+    fill: none;
+    stroke-width: 4px;
+}
+
+.loading-progress circle:first-child {
+    stroke: rgba(255,255,255,0.2);
+}
+
+.loading-progress circle:last-child {
+    stroke: #fff;
+    stroke-dasharray: 251.2;
+    animation: loading-spin 1.5s linear infinite;
+}
+
+@keyframes loading-spin {
+    0% { stroke-dashoffset: 251.2; }
+    50% { stroke-dashoffset: 0; }
+    100% { stroke-dashoffset: -251.2; }
+}
+
+.loading-text {
+    color: #fff;
+    margin-top: 20px;
+    font-size: 1.1rem;
+    font-weight: 500;
+}
+
+/* Error UI */
+#blazor-error-ui {
+    background: #f8d7da;
+    bottom: 0;
+    box-shadow: 0 -1px 2px rgba(0, 0, 0, 0.2);
+    display: none;
+    left: 0;
+    padding: 0.6rem 1.25rem 0.7rem 1.25rem;
+    position: fixed;
+    width: 100%;
+    z-index: 1000;
+}
+
+#blazor-error-ui .dismiss {
+    cursor: pointer;
+    position: absolute;
+    right: 0.75rem;
+    top: 0.5rem;
+}
+
+/* Fixed FAB */
+.fixed-fab {
+    position: fixed !important;
+    bottom: 24px;
+    right: 24px;
+    z-index: 100;
+}
+
+/* Foldable device support */
+@media (horizontal-viewport-segments: 2) {
+    /* Samsung Galaxy Z Fold - Unfolded landscape */
+    .mud-main-content {
+        padding-left: env(viewport-segment-left 0 0);
+        padding-right: env(viewport-segment-right 1 0);
+    }
+    
+    .mud-drawer {
+        width: env(viewport-segment-width 0 0) !important;
+    }
+    
+    .dual-pane-container {
+        display: grid;
+        grid-template-columns: env(viewport-segment-width 0 0) env(viewport-segment-width 1 0);
+        gap: env(viewport-segment-left 1 0);
+    }
+}
+
+@media (vertical-viewport-segments: 2) {
+    /* Samsung Galaxy Z Fold - Unfolded portrait */
+    .mud-main-content {
+        padding-top: env(viewport-segment-top 0 0);
+    }
+}
+
+/* Responsive breakpoints for foldables */
+@media screen and (min-width: 717px) and (max-width: 720px) {
+    /* Z Fold outer display */
+    .mud-drawer {
+        display: none !important;
+    }
+}
+
+@media screen and (min-width: 1812px) and (max-width: 1816px) {
+    /* Z Fold inner display unfolded */
+    .task-grid {
+        grid-template-columns: repeat(2, 1fr);
+    }
+}
+
+/* Task cards */
+.task-card {
+    transition: transform 0.2s, box-shadow 0.2s;
+}
+
+.task-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 20px rgba(0,0,0,0.2);
+}
+
+/* Agent badges */
+.agent-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 8px;
+    border-radius: 4px;
+    font-size: 0.75rem;
+    font-weight: 500;
+}
+
+.agent-triage { background: #7c3aed; color: white; }
+.agent-frontend { background: #0ea5e9; color: white; }
+.agent-backend { background: #10b981; color: white; }
+.agent-architecture { background: #f59e0b; color: white; }
+.agent-security { background: #ef4444; color: white; }
+.agent-qa { background: #8b5cf6; color: white; }
+.agent-sre { background: #06b6d4; color: white; }
+.agent-networking { background: #6366f1; color: white; }
+.agent-debug { background: #ec4899; color: white; }
+.agent-docs { background: #84cc16; color: white; }
+.agent-pm { background: #f97316; color: white; }
+
+/* Dark mode improvements */
+.mud-theme-dark {
+    --mud-palette-background: #1e1e2e;
+    --mud-palette-surface: #313244;
+    --mud-palette-drawer-background: #181825;
+}

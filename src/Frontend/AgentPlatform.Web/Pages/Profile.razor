@@ -1,0 +1,531 @@
+@page "/profile"
+@inject ISnackbar Snackbar
+
+<PageTitle>Profile - AI Agent Platform</PageTitle>
+
+<div class="profile-page">
+    <!-- Header with Avatar -->
+    <div class="profile-header">
+        <div class="avatar-section">
+            <div class="avatar">
+                <MudIcon Icon="@Icons.Material.Filled.Person" />
+            </div>
+            <div class="profile-info">
+                <h1>@_userName</h1>
+                <p>@_userEmail</p>
+                <span class="member-badge">
+                    <MudIcon Icon="@Icons.Material.Filled.Star" Size="Size.Small" />
+                    Pro Member
+                </span>
+            </div>
+        </div>
+        <button class="edit-btn">
+            <MudIcon Icon="@Icons.Material.Filled.Edit" Size="Size.Small" />
+            Edit Profile
+        </button>
+    </div>
+
+    <div class="profile-grid">
+        <!-- Account Info -->
+        <div class="profile-card">
+            <div class="card-header">
+                <MudIcon Icon="@Icons.Material.Filled.Person" />
+                <h2>Account Information</h2>
+            </div>
+            <div class="card-body">
+                <div class="form-group">
+                    <label>Display Name</label>
+                    <input type="text" @bind="_userName" class="form-input" />
+                </div>
+                <div class="form-group">
+                    <label>Email Address</label>
+                    <input type="email" @bind="_userEmail" class="form-input" />
+                </div>
+                <div class="form-group">
+                    <label>Company / Organization</label>
+                    <input type="text" @bind="_company" class="form-input" placeholder="Optional" />
+                </div>
+                <button class="save-btn" @onclick="SaveProfile">Save Changes</button>
+            </div>
+        </div>
+
+        <!-- Statistics -->
+        <div class="profile-card">
+            <div class="card-header">
+                <MudIcon Icon="@Icons.Material.Filled.BarChart" />
+                <h2>Your Statistics</h2>
+            </div>
+            <div class="card-body">
+                <div class="stats-grid">
+                    <div class="stat-box">
+                        <span class="stat-value">@_totalProjects</span>
+                        <span class="stat-label">Projects</span>
+                    </div>
+                    <div class="stat-box">
+                        <span class="stat-value">@_totalTasks</span>
+                        <span class="stat-label">Tasks</span>
+                    </div>
+                    <div class="stat-box">
+                        <span class="stat-value">@_filesGenerated</span>
+                        <span class="stat-label">Files Generated</span>
+                    </div>
+                    <div class="stat-box">
+                        <span class="stat-value">$@_totalSpent.ToString("F2")</span>
+                        <span class="stat-label">Total Spent</span>
+                    </div>
+                </div>
+                <div class="member-since">
+                    <MudIcon Icon="@Icons.Material.Filled.CalendarToday" Size="Size.Small" />
+                    Member since @_memberSince.ToString("MMMM yyyy")
+                </div>
+            </div>
+        </div>
+
+        <!-- API Keys -->
+        <div class="profile-card">
+            <div class="card-header">
+                <MudIcon Icon="@Icons.Material.Filled.Key" />
+                <h2>API Keys</h2>
+            </div>
+            <div class="card-body">
+                <div class="api-key-item">
+                    <div class="key-info">
+                        <span class="key-name">Production Key</span>
+                        <span class="key-value">sk-****-****-****-@_apiKeyLast4</span>
+                    </div>
+                    <div class="key-actions">
+                        <button class="icon-btn" @onclick="CopyApiKey">
+                            <MudIcon Icon="@Icons.Material.Filled.ContentCopy" Size="Size.Small" />
+                        </button>
+                        <button class="icon-btn danger" @onclick="RegenerateApiKey">
+                            <MudIcon Icon="@Icons.Material.Filled.Refresh" Size="Size.Small" />
+                        </button>
+                    </div>
+                </div>
+                <div class="key-warning">
+                    <MudIcon Icon="@Icons.Material.Filled.Warning" Size="Size.Small" />
+                    <span>Keep your API key secret. Never share it publicly.</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Subscription -->
+        <div class="profile-card">
+            <div class="card-header">
+                <MudIcon Icon="@Icons.Material.Filled.CreditCard" />
+                <h2>Subscription</h2>
+            </div>
+            <div class="card-body">
+                <div class="plan-info">
+                    <div class="plan-badge pro">Pro Plan</div>
+                    <div class="plan-details">
+                        <span class="plan-price">$29<small>/month</small></span>
+                        <span class="plan-renew">Renews on @_renewDate.ToString("MMM dd, yyyy")</span>
+                    </div>
+                </div>
+                <div class="plan-features">
+                    <div class="feature">
+                        <MudIcon Icon="@Icons.Material.Filled.Check" Size="Size.Small" />
+                        <span>Unlimited projects</span>
+                    </div>
+                    <div class="feature">
+                        <MudIcon Icon="@Icons.Material.Filled.Check" Size="Size.Small" />
+                        <span>All 11 AI agents</span>
+                    </div>
+                    <div class="feature">
+                        <MudIcon Icon="@Icons.Material.Filled.Check" Size="Size.Small" />
+                        <span>Priority support</span>
+                    </div>
+                    <div class="feature">
+                        <MudIcon Icon="@Icons.Material.Filled.Check" Size="Size.Small" />
+                        <span>$650/month API credits</span>
+                    </div>
+                </div>
+                <div class="plan-actions">
+                    <button class="btn-outline">Manage Subscription</button>
+                    <button class="btn-outline">Billing History</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+    .profile-page {
+        padding: 24px;
+        max-width: 1200px;
+        margin: 0 auto;
+    }
+
+    .profile-header {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        border-radius: 24px;
+        padding: 40px;
+        margin-bottom: 24px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        color: white;
+    }
+
+    .avatar-section {
+        display: flex;
+        align-items: center;
+        gap: 24px;
+    }
+
+    .avatar {
+        width: 100px;
+        height: 100px;
+        background: rgba(255,255,255,0.2);
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 48px;
+        border: 4px solid rgba(255,255,255,0.3);
+    }
+
+    .profile-info h1 {
+        font-size: 28px;
+        font-weight: 700;
+        margin: 0 0 4px 0;
+    }
+
+    .profile-info p {
+        font-size: 16px;
+        opacity: 0.9;
+        margin: 0 0 12px 0;
+    }
+
+    .member-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 6px 14px;
+        background: rgba(255,255,255,0.2);
+        border-radius: 20px;
+        font-size: 13px;
+        font-weight: 500;
+    }
+
+    .edit-btn {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 12px 24px;
+        background: rgba(255,255,255,0.2);
+        color: white;
+        border: 2px solid rgba(255,255,255,0.3);
+        border-radius: 12px;
+        font-size: 14px;
+        font-weight: 500;
+        cursor: pointer;
+        transition: all 0.2s;
+    }
+
+    .edit-btn:hover {
+        background: rgba(255,255,255,0.3);
+    }
+
+    .profile-grid {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 24px;
+    }
+
+    .profile-card {
+        background: white;
+        border-radius: 20px;
+        box-shadow: 0 2px 12px rgba(0,0,0,0.08);
+        overflow: hidden;
+    }
+
+    .card-header {
+        padding: 20px 24px;
+        border-bottom: 1px solid #f3f4f6;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+    }
+
+    .card-header h2 {
+        font-size: 18px;
+        font-weight: 600;
+        color: #1a1a2e;
+        margin: 0;
+    }
+
+    .card-body {
+        padding: 24px;
+    }
+
+    .form-group {
+        margin-bottom: 20px;
+    }
+
+    .form-group label {
+        display: block;
+        font-size: 14px;
+        font-weight: 500;
+        color: #374151;
+        margin-bottom: 8px;
+    }
+
+    .form-input {
+        width: 100%;
+        padding: 12px 16px;
+        border: 2px solid #e5e7eb;
+        border-radius: 12px;
+        font-size: 15px;
+        outline: none;
+        transition: border-color 0.2s;
+        box-sizing: border-box;
+    }
+
+    .form-input:focus {
+        border-color: #667eea;
+    }
+
+    .save-btn {
+        width: 100%;
+        padding: 14px;
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        color: white;
+        border: none;
+        border-radius: 12px;
+        font-size: 15px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.2s;
+    }
+
+    .save-btn:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 4px 15px rgba(102, 126, 234, 0.4);
+    }
+
+    .stats-grid {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 16px;
+        margin-bottom: 20px;
+    }
+
+    .stat-box {
+        background: #f9fafb;
+        border-radius: 12px;
+        padding: 16px;
+        text-align: center;
+    }
+
+    .stat-value {
+        display: block;
+        font-size: 24px;
+        font-weight: 700;
+        color: #1a1a2e;
+    }
+
+    .stat-label {
+        font-size: 13px;
+        color: #6b7280;
+    }
+
+    .member-since {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        font-size: 14px;
+        color: #6b7280;
+        padding-top: 16px;
+        border-top: 1px solid #f3f4f6;
+    }
+
+    .api-key-item {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 16px;
+        background: #f9fafb;
+        border-radius: 12px;
+        margin-bottom: 16px;
+    }
+
+    .key-name {
+        display: block;
+        font-weight: 500;
+        color: #1a1a2e;
+        margin-bottom: 4px;
+    }
+
+    .key-value {
+        font-family: monospace;
+        font-size: 14px;
+        color: #6b7280;
+    }
+
+    .key-actions {
+        display: flex;
+        gap: 8px;
+    }
+
+    .icon-btn {
+        width: 36px;
+        height: 36px;
+        border: 2px solid #e5e7eb;
+        border-radius: 8px;
+        background: white;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        transition: all 0.2s;
+    }
+
+    .icon-btn:hover {
+        border-color: #667eea;
+        color: #667eea;
+    }
+
+    .icon-btn.danger:hover {
+        border-color: #ef4444;
+        color: #ef4444;
+    }
+
+    .key-warning {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 12px 16px;
+        background: #fef3c7;
+        border-radius: 10px;
+        font-size: 13px;
+        color: #92400e;
+    }
+
+    .plan-info {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 20px;
+    }
+
+    .plan-badge {
+        padding: 8px 16px;
+        border-radius: 20px;
+        font-size: 14px;
+        font-weight: 600;
+    }
+
+    .plan-badge.pro {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        color: white;
+    }
+
+    .plan-details {
+        text-align: right;
+    }
+
+    .plan-price {
+        display: block;
+        font-size: 24px;
+        font-weight: 700;
+        color: #1a1a2e;
+    }
+
+    .plan-price small {
+        font-size: 14px;
+        font-weight: 400;
+        color: #6b7280;
+    }
+
+    .plan-renew {
+        font-size: 13px;
+        color: #6b7280;
+    }
+
+    .plan-features {
+        margin-bottom: 20px;
+    }
+
+    .feature {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 10px 0;
+        border-bottom: 1px solid #f3f4f6;
+        font-size: 14px;
+        color: #374151;
+    }
+
+    .feature .mud-icon-root {
+        color: #10b981;
+    }
+
+    .plan-actions {
+        display: flex;
+        gap: 12px;
+    }
+
+    .btn-outline {
+        flex: 1;
+        padding: 12px 16px;
+        border: 2px solid #e5e7eb;
+        border-radius: 10px;
+        background: white;
+        font-size: 14px;
+        font-weight: 500;
+        cursor: pointer;
+        transition: all 0.2s;
+    }
+
+    .btn-outline:hover {
+        border-color: #667eea;
+        color: #667eea;
+    }
+
+    @@media (max-width: 768px) {
+        .profile-header {
+            flex-direction: column;
+            text-align: center;
+            gap: 24px;
+        }
+
+        .avatar-section {
+            flex-direction: column;
+        }
+
+        .profile-grid {
+            grid-template-columns: 1fr;
+        }
+    }
+</style>
+
+@code {
+    private string _userName = "Dominick";
+    private string _userEmail = "dominick@example.com";
+    private string _company = "";
+    private int _totalProjects = 12;
+    private int _totalTasks = 87;
+    private int _filesGenerated = 342;
+    private decimal _totalSpent = 156.42m;
+    private DateTime _memberSince = new DateTime(2024, 6, 15);
+    private string _apiKeyLast4 = "7abc";
+    private DateTime _renewDate = DateTime.Now.AddDays(18);
+
+    private void SaveProfile()
+    {
+        Snackbar.Add("Profile saved successfully!", Severity.Success);
+    }
+
+    private void CopyApiKey()
+    {
+        Snackbar.Add("API key copied to clipboard", Severity.Info);
+    }
+
+    private void RegenerateApiKey()
+    {
+        Snackbar.Add("API key regenerated", Severity.Warning);
+    }
+}

@@ -1,0 +1,961 @@
+@page "/projects/{ProjectId}"
+@using AgentPlatform.Shared.DTOs
+@using AgentPlatform.Shared.Models
+@using System.Text.RegularExpressions
+@implements IDisposable
+@inject IProjectService ProjectService
+@inject ITaskService TaskService
+@inject NavigationManager Navigation
+@inject ISnackbar Snackbar
+@inject IJSRuntime JS
+
+<PageTitle>@(_project?.Name ?? "Project") - AI Agent Platform</PageTitle>
+
+@if (_loading)
+{
+    <div class="loading-container">
+        <MudProgressCircular Indeterminate="true" Size="Size.Large" />
+        <p>Loading project...</p>
+    </div>
+}
+else if (_project == null)
+{
+    <div class="error-container">
+        <MudIcon Icon="@Icons.Material.Filled.Error" Size="Size.Large" />
+        <h2>Project not found</h2>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="@(() => Navigation.NavigateTo("/projects"))">
+            Back to Projects
+        </MudButton>
+    </div>
+}
+else
+{
+    <div class="project-layout">
+        <!-- Header -->
+        <header class="project-header">
+            <div class="header-left">
+                <MudIconButton Icon="@Icons.Material.Filled.ArrowBack" OnClick="@(() => Navigation.NavigateTo("/projects"))" />
+                <div class="project-title">
+                    <h1>@_project.Name</h1>
+                    <span class="project-meta">@_project.TechStack • @_fileList.Count files</span>
+                </div>
+            </div>
+            <div class="header-actions">
+                <MudButton Variant="Variant.Outlined" Color="Color.Warning" StartIcon="@Icons.Material.Filled.Edit" OnClick="OpenCritique">
+                    Critique
+                </MudButton>
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OpenContinue">
+                    Continue Building
+                </MudButton>
+            </div>
+        </header>
+
+        <div class="main-content">
+            <!-- File Tree -->
+            <aside class="file-sidebar">
+                <div class="sidebar-header">
+                    <MudIcon Icon="@Icons.Material.Filled.Folder" Size="Size.Small" />
+                    <span>Files (@_fileList.Count)</span>
+                </div>
+                <div class="file-list">
+                    @foreach (var file in _fileList.OrderBy(f => f.Path))
+                    {
+                        <div class="file-item @(_selectedFile?.Path == file.Path ? "active" : "")" @onclick="@(() => SelectFile(file))">
+                            <MudIcon Icon="@GetFileIcon(file.Language)" Size="Size.Small" Style="@($"color: {GetFileColor(file.Language)};")" />
+                            <span class="file-name">@file.Name</span>
+                        </div>
+                    }
+                </div>
+            </aside>
+
+            <!-- Code Editor / Preview -->
+            <main class="code-panel">
+                <div class="code-toolbar">
+                    <div class="view-tabs">
+                        <button class="tab @(_view == "code" ? "active" : "")" @onclick="@(() => _view = "code")">
+                            <MudIcon Icon="@Icons.Material.Filled.Code" Size="Size.Small" /> Code
+                        </button>
+                        <button class="tab @(_view == "preview" ? "active" : "")" @onclick="@(() => { _view = "preview"; GeneratePreview(); })">
+                            <MudIcon Icon="@Icons.Material.Filled.Visibility" Size="Size.Small" /> Preview
+                        </button>
+                        <button class="tab @(_view == "split" ? "active" : "")" @onclick="@(() => { _view = "split"; GeneratePreview(); })">
+                            <MudIcon Icon="@Icons.Material.Filled.VerticalSplit" Size="Size.Small" /> Split
+                        </button>
+                        <button class="tab" @onclick="TestPreview" style="background: #10b981; color: white;">
+                            Test
+                        </button>
+                    </div>
+                    @if (_selectedFile != null)
+                    {
+                        <div class="current-file">
+                            <MudIcon Icon="@GetFileIcon(_selectedFile.Language)" Size="Size.Small" />
+                            <span>@_selectedFile.Path</span>
+                        </div>
+                    }
+                </div>
+
+                <div class="code-content @_view">
+                    @if (_view == "code" || _view == "split")
+                    {
+                        <div class="code-editor">
+                            @if (_selectedFile != null)
+                            {
+                                <div class="code-wrapper">
+                                    <div class="line-numbers">
+                                        @for (int i = 1; i <= _selectedFile.Content.Split('\n').Length; i++)
+                                        {
+                                            <span>@i</span>
+                                        }
+                                    </div>
+                                    <pre class="code-text">@_selectedFile.Content</pre>
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="empty-state">
+                                    <MudIcon Icon="@Icons.Material.Filled.Code" Size="Size.Large" />
+                                    <p>Select a file to view code</p>
+                                </div>
+                            }
+                        </div>
+                    }
+                    @if (_view == "preview" || _view == "split")
+                    {
+                        <div class="preview-panel">
+                            @if (!string.IsNullOrEmpty(_previewHtml))
+                            {
+                                <iframe @ref="_iframeRef" class="preview-frame" id="preview-iframe"></iframe>
+                            }
+                            else
+                            {
+                                <div class="empty-state">
+                                    <MudIcon Icon="@Icons.Material.Filled.Preview" Size="Size.Large" />
+                                    <p>No preview available</p>
+                                    <span class="hint">Add HTML, React, or Vue files to see a preview</span>
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+            </main>
+
+            <!-- Right Sidebar -->
+            <aside class="info-sidebar">
+                <div class="sidebar-section">
+                    <h3><MudIcon Icon="@Icons.Material.Filled.SmartToy" Size="Size.Small" /> Agents</h3>
+                    @if (_project.AgentContributions.Any())
+                    {
+                        @foreach (var contrib in _project.AgentContributions)
+                        {
+                            <div class="agent-card @(contrib.Value.Success ? "success" : "error")">
+                                <div class="agent-header">
+                                    <span class="agent-name">@contrib.Key</span>
+                                    <MudIcon Icon="@(contrib.Value.Success ? Icons.Material.Filled.CheckCircle : Icons.Material.Filled.Error)" Size="Size.Small" />
+                                </div>
+                                <div class="agent-stats">
+                                    @contrib.Value.FilesCreated.Count files • $@contrib.Value.Cost.ToString("F3")
+                                </div>
+                            </div>
+                        }
+                    }
+                    else
+                    {
+                        <p class="empty-text">No agent work yet</p>
+                    }
+                </div>
+
+                <div class="sidebar-section">
+                    <h3><MudIcon Icon="@Icons.Material.Filled.Task" Size="Size.Small" /> Tasks</h3>
+                    @if (_project.Tasks.Any())
+                    {
+                        @foreach (var task in _project.Tasks.OrderByDescending(t => t.CreatedAt).Take(5))
+                        {
+                            <div class="task-card @task.Status.ToString().ToLower()">
+                                <span class="task-title">@Truncate(task.Title, 30)</span>
+                                <MudChip T="string" Size="Size.Small" Color="@GetStatusColor(task.Status)">@task.Status</MudChip>
+                            </div>
+                        }
+                    }
+                    else
+                    {
+                        <p class="empty-text">No tasks yet</p>
+                    }
+                </div>
+            </aside>
+        </div>
+    </div>
+}
+
+<!-- Dialogs -->
+<MudDialog @bind-Visible="_showContinue">
+    <TitleContent>Continue Building</TitleContent>
+    <DialogContent>
+        <MudTextField @bind-Value="_taskTitle" Label="What to build next?" FullWidth Class="mb-3" />
+        <MudTextField @bind-Value="_taskDesc" Label="Additional details (optional)" Lines="3" FullWidth />
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => _showContinue = false)">Cancel</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="CreateContinueTask">Create Task</MudButton>
+    </DialogActions>
+</MudDialog>
+
+<MudDialog @bind-Visible="_showCritique">
+    <TitleContent>Critique / Fix Issues</TitleContent>
+    <DialogContent>
+        <MudTextField @bind-Value="_critiqueText" Label="What needs to be fixed?" Lines="4" FullWidth Placeholder="Describe bugs, improvements, or changes needed..." />
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => _showCritique = false)">Cancel</MudButton>
+        <MudButton Color="Color.Warning" Variant="Variant.Filled" OnClick="CreateCritiqueTask">Submit Feedback</MudButton>
+    </DialogActions>
+</MudDialog>
+
+<MudDialog @bind-Visible="_showOutput" Options="new DialogOptions { MaxWidth = MaxWidth.Large, FullWidth = true }">
+    <TitleContent>@_outputTitle Output</TitleContent>
+    <DialogContent>
+        <pre style="max-height: 500px; overflow: auto; background: #1e1e1e; color: #d4d4d4; padding: 16px; border-radius: 8px; font-size: 13px;">@_outputContent</pre>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => _showOutput = false)">Close</MudButton>
+    </DialogActions>
+</MudDialog>
+
+<style>
+    .loading-container, .error-container {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        height: 80vh;
+        gap: 16px;
+        color: #666;
+    }
+
+    .project-layout {
+        height: 100vh;
+        display: flex;
+        flex-direction: column;
+        background: #f5f7fa;
+    }
+
+    .project-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 12px 20px;
+        background: white;
+        border-bottom: 1px solid #e0e0e0;
+        box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+    }
+
+    .header-left {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+    }
+
+    .project-title h1 {
+        font-size: 18px;
+        font-weight: 600;
+        margin: 0;
+        color: #1a1a2e;
+    }
+
+    .project-meta {
+        font-size: 13px;
+        color: #666;
+    }
+
+    .header-actions {
+        display: flex;
+        gap: 10px;
+    }
+
+    .main-content {
+        flex: 1;
+        display: grid;
+        grid-template-columns: 220px 1fr 280px;
+        gap: 0;
+        overflow: hidden;
+    }
+
+    /* File Sidebar */
+    .file-sidebar {
+        background: white;
+        border-right: 1px solid #e0e0e0;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+    }
+
+    .sidebar-header {
+        padding: 12px 16px;
+        font-weight: 600;
+        font-size: 13px;
+        color: #333;
+        border-bottom: 1px solid #e0e0e0;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .file-list {
+        flex: 1;
+        overflow-y: auto;
+        padding: 8px;
+    }
+
+    .file-item {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 12px;
+        border-radius: 6px;
+        cursor: pointer;
+        font-size: 13px;
+        color: #444;
+        transition: all 0.15s;
+    }
+
+    .file-item:hover {
+        background: #f0f4ff;
+    }
+
+    .file-item.active {
+        background: #667eea;
+        color: white;
+    }
+
+    .file-item.active .mud-icon-root {
+        color: white !important;
+    }
+
+    .file-name {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    /* Code Panel */
+    .code-panel {
+        display: flex;
+        flex-direction: column;
+        background: #1e1e1e;
+        overflow: hidden;
+    }
+
+    .code-toolbar {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 8px 16px;
+        background: #252526;
+        border-bottom: 1px solid #3c3c3c;
+    }
+
+    .view-tabs {
+        display: flex;
+        gap: 4px;
+    }
+
+    .tab {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 6px 14px;
+        background: transparent;
+        border: none;
+        border-radius: 4px;
+        color: #888;
+        font-size: 13px;
+        cursor: pointer;
+        transition: all 0.15s;
+    }
+
+    .tab:hover {
+        background: #3c3c3c;
+        color: #ccc;
+    }
+
+    .tab.active {
+        background: #667eea;
+        color: white;
+    }
+
+    .current-file {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        color: #888;
+        font-size: 12px;
+    }
+
+    .code-content {
+        flex: 1;
+        display: flex;
+        overflow: hidden;
+    }
+
+    .code-content.split .code-editor,
+    .code-content.split .preview-panel {
+        width: 50%;
+    }
+
+    .code-content.code .code-editor { width: 100%; }
+    .code-content.preview .preview-panel { width: 100%; }
+    .code-content.code .preview-panel { display: none; }
+    .code-content.preview .code-editor { display: none; }
+
+    .code-editor {
+        overflow: auto;
+        background: #1e1e1e;
+    }
+
+    .code-wrapper {
+        display: flex;
+        min-height: 100%;
+    }
+
+    .line-numbers {
+        display: flex;
+        flex-direction: column;
+        padding: 16px 12px;
+        background: #252526;
+        color: #5a5a5a;
+        font-family: 'Consolas', 'Monaco', monospace;
+        font-size: 14px;
+        line-height: 1.6;
+        text-align: right;
+        user-select: none;
+        border-right: 1px solid #3c3c3c;
+        min-width: 50px;
+    }
+
+    .code-text {
+        flex: 1;
+        margin: 0;
+        padding: 16px;
+        color: #d4d4d4;
+        font-family: 'Consolas', 'Monaco', monospace;
+        font-size: 14px;
+        line-height: 1.6;
+        white-space: pre;
+        overflow-x: auto;
+    }
+
+    .preview-panel {
+        background: white;
+        border-left: 1px solid #3c3c3c;
+        height: 100%;
+        min-height: 400px;
+        overflow: hidden;
+    }
+
+    .preview-frame {
+        width: 100%;
+        height: 100%;
+        min-height: 400px;
+        border: none;
+        background: white;
+    }
+
+    .empty-state {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        height: 100%;
+        color: #666;
+        gap: 12px;
+    }
+
+    .empty-state .hint {
+        font-size: 12px;
+        color: #888;
+    }
+
+    /* Info Sidebar */
+    .info-sidebar {
+        background: white;
+        border-left: 1px solid #e0e0e0;
+        overflow-y: auto;
+        padding: 16px;
+    }
+
+    .sidebar-section {
+        margin-bottom: 24px;
+    }
+
+    .sidebar-section h3 {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 14px;
+        font-weight: 600;
+        color: #333;
+        margin: 0 0 12px 0;
+    }
+
+    .agent-card {
+        padding: 10px 12px;
+        background: #f5f5f5;
+        border-radius: 8px;
+        margin-bottom: 8px;
+        border-left: 3px solid #10b981;
+    }
+
+    .agent-card.error {
+        border-left-color: #ef4444;
+    }
+
+    .agent-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+
+    .agent-name {
+        font-weight: 600;
+        font-size: 13px;
+        color: #333;
+    }
+
+    .agent-stats {
+        font-size: 12px;
+        color: #666;
+        margin-top: 4px;
+    }
+
+    .task-card {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 10px 12px;
+        background: #f5f5f5;
+        border-radius: 8px;
+        margin-bottom: 8px;
+    }
+
+    .task-title {
+        font-size: 13px;
+        color: #333;
+    }
+
+    .empty-text {
+        font-size: 13px;
+        color: #888;
+    }
+
+    @@media (max-width: 1200px) {
+        .main-content {
+            grid-template-columns: 180px 1fr 240px;
+        }
+    }
+
+    @@media (max-width: 900px) {
+        .main-content {
+            grid-template-columns: 1fr;
+        }
+        .file-sidebar, .info-sidebar {
+            display: none;
+        }
+    }
+</style>
+
+@code {
+    [Parameter] public string ProjectId { get; set; } = "";
+
+    private ElementReference _iframeRef;
+    private ProjectResponse? _project;
+    private bool _loading = true;
+    private string _view = "code";
+    private List<SimpleFile> _fileList = new();
+    private SimpleFile? _selectedFile;
+    private string _previewHtml = "";
+    private Timer? _pollTimer;
+
+    // Dialogs
+    private bool _showContinue, _showCritique, _showOutput;
+    private string _taskTitle = "", _taskDesc = "", _critiqueText = "", _outputTitle = "", _outputContent = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Load();
+        _pollTimer = new Timer(async _ => await InvokeAsync(async () => { await Load(); StateHasChanged(); }), null, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(10));
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!string.IsNullOrEmpty(_previewHtml) && (_view == "preview" || _view == "split"))
+        {
+            await UpdateIframeContent();
+        }
+    }
+
+    private async Task UpdateIframeContent()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("eval", $@"
+                (function() {{
+                    var iframe = document.getElementById('preview-iframe');
+                    if (iframe) {{
+                        var doc = iframe.contentDocument || iframe.contentWindow.document;
+                        doc.open();
+                        doc.write({System.Text.Json.JsonSerializer.Serialize(_previewHtml)});
+                        doc.close();
+                    }}
+                }})();
+            ");
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[PREVIEW] Failed to update iframe: {ex.Message}");
+        }
+    }
+
+    public void Dispose() => _pollTimer?.Dispose();
+
+    private async Task Load()
+    {
+        try
+        {
+            _project = await ProjectService.GetProjectAsync(ProjectId);
+            if (_project != null)
+            {
+                ExtractFiles();
+                if (_selectedFile == null && _fileList.Any())
+                    _selectedFile = _fileList.FirstOrDefault(f => f.Language == "html") ?? _fileList.First();
+                GeneratePreview();
+            }
+        }
+        catch (Exception ex) { Console.WriteLine($"Load error: {ex.Message}"); }
+        _loading = false;
+    }
+
+    private void ExtractFiles()
+    {
+        _fileList.Clear();
+        Console.WriteLine($"[PROJECT] ExtractFiles - Project files: {_project?.Files?.Count ?? 0}");
+        foreach (var f in _project?.Files ?? new())
+        {
+            Console.WriteLine($"[PROJECT] Adding file: {f.Path} ({f.Content?.Length ?? 0} chars)");
+            AddFile(f.Path, f.Content, f.Language);
+        }
+        Console.WriteLine($"[PROJECT] AgentContributions: {_project?.AgentContributions?.Count ?? 0}");
+        foreach (var c in _project?.AgentContributions.Values.ToList() ?? new())
+        {
+            Console.WriteLine($"[PROJECT] Parsing agent response: {c.FullResponse?.Length ?? 0} chars");
+            ParseAndAddFiles(c.FullResponse);
+        }
+        Console.WriteLine($"[PROJECT] Tasks with results: {_project?.Tasks?.Count(t => !string.IsNullOrEmpty(t.Result)) ?? 0}");
+        foreach (var t in _project?.Tasks.Where(t => !string.IsNullOrEmpty(t.Result)).ToList() ?? new())
+        {
+            Console.WriteLine($"[PROJECT] Parsing task result: {t.Result?.Length ?? 0} chars");
+            ParseAndAddFiles(t.Result!);
+        }
+        Console.WriteLine($"[PROJECT] Total files extracted: {_fileList.Count}");
+    }
+
+    private void ParseAndAddFiles(string text)
+    {
+        if (string.IsNullOrEmpty(text)) return;
+        
+        var matches = Regex.Matches(text, @"(?:^|\n)//\s*FILE:\s*([^\n]+)\n([\s\S]*?)(?=\n//\s*FILE:|\n##|\z)", RegexOptions.Multiline);
+        Console.WriteLine($"[PROJECT] ParseAndAddFiles - Found {matches.Count} FILE markers");
+        foreach (Match m in matches)
+        {
+            var path = m.Groups[1].Value.Trim().TrimStart('.', '/', '\\');
+            var content = CleanCode(m.Groups[2].Value);
+            Console.WriteLine($"[PROJECT] Parsed file: {path} ({content.Length} chars)");
+            if (path.Length > 0 && content.Length > 10)
+                AddFile(path, content, GetLang(path));
+        }
+        if (matches.Count == 0)
+        {
+            var blocks = Regex.Matches(text, @"```(\w+)?\n([\s\S]*?)```", RegexOptions.Multiline);
+            Console.WriteLine($"[PROJECT] No FILE markers, found {blocks.Count} code blocks");
+            int i = 1;
+            foreach (Match m in blocks)
+            {
+                var lang = m.Groups[1].Value.ToLower();
+                var content = m.Groups[2].Value.Trim();
+                if (content.Length < 30) continue;
+                var (path, language) = lang switch
+                {
+                    "html" => ($"index.html", "html"),
+                    "css" => ($"styles.css", "css"),
+                    "javascript" or "js" => ($"main.js", "javascript"),
+                    "jsx" or "tsx" => ($"App.{lang}", lang == "tsx" ? "typescript" : "javascript"),
+                    "vue" => ($"App.vue", "vue"),
+                    _ => ($"file{i++}.txt", "text")
+                };
+                Console.WriteLine($"[PROJECT] Code block file: {path}");
+                AddFile(path, content, language);
+            }
+        }
+    }
+
+    private void AddFile(string path, string content, string lang)
+    {
+        var existing = _fileList.FirstOrDefault(f => f.Path == path);
+        if (existing != null) existing.Content = content;
+        else _fileList.Add(new SimpleFile { Path = path, Name = System.IO.Path.GetFileName(path), Content = content, Language = lang });
+    }
+
+    private string CleanCode(string s) => Regex.Replace(Regex.Replace(s, @"^```\w*\n?", ""), @"\n?```$", "").Trim();
+    private string GetLang(string path) => System.IO.Path.GetExtension(path).ToLower() switch { ".html" => "html", ".css" => "css", ".js" => "javascript", ".ts" or ".tsx" => "typescript", ".jsx" => "javascript", ".vue" => "vue", ".py" => "python", _ => "text" };
+    private void SelectFile(SimpleFile f) { _selectedFile = f; _view = "code"; }
+
+    private void GeneratePreview()
+    {
+        Console.WriteLine($"[PREVIEW] GeneratePreview called, files: {_fileList.Count}");
+        foreach (var f in _fileList.Take(5))
+            Console.WriteLine($"[PREVIEW] File: {f.Path} ({f.Content.Length} chars, lang: {f.Language})");
+        
+        // Filter out tiny stub files (less than 50 chars of actual code)
+        var realFiles = _fileList.Where(f => f.Content.Length > 50).ToList();
+        Console.WriteLine($"[PREVIEW] Real files with content: {realFiles.Count}");
+        
+        var htmlFiles = realFiles.Where(f => f.Language == "html").ToList();
+        var cssFiles = realFiles.Where(f => f.Language == "css").ToList();
+        var jsFiles = realFiles.Where(f => f.Language == "javascript" && !f.Path.Contains("test")).ToList();
+        var tsFiles = realFiles.Where(f => f.Language == "typescript" && !f.Path.Contains("test")).ToList();
+        var reactFiles = realFiles.Where(f => f.Path.EndsWith(".jsx") || f.Path.EndsWith(".tsx")).ToList();
+        var vueFiles = realFiles.Where(f => f.Path.EndsWith(".vue")).ToList();
+
+        var allCss = string.Join("\n", cssFiles.Select(f => f.Content));
+
+        if (reactFiles.Any())
+        {
+            var components = new System.Text.StringBuilder();
+            
+            foreach (var file in reactFiles.OrderBy(f => f.Path.Contains("App") ? 0 : 1))
+            {
+                var code = file.Content;
+                // Remove import statements
+                code = Regex.Replace(code, @"import\s+.*?from\s+['""][^'""]+['""];?\s*\n?", "", RegexOptions.Multiline);
+                code = Regex.Replace(code, @"import\s+['""][^'""]+['""];?\s*\n?", "", RegexOptions.Multiline);
+                // Remove React hook destructuring (we declare once at top)
+                code = Regex.Replace(code, @"const\s*\{[^}]*\}\s*=\s*React;?\s*\n?", "", RegexOptions.Multiline);
+                // Remove export statements but keep the code
+                code = Regex.Replace(code, @"export\s+default\s+", "");
+                code = Regex.Replace(code, @"export\s+\{[^}]*\};?\s*\n?", "");
+                code = Regex.Replace(code, @"export\s+(const|let|var|function|class)\s+", "$1 ");
+                
+                code = code.Trim();
+                if (code.Length > 50) // Skip empty/stub files
+                {
+                    components.AppendLine($"// --- {file.Name} ---");
+                    components.AppendLine(code);
+                    components.AppendLine();
+                }
+            }
+
+            if (components.Length < 100)
+            {
+                // No real React code, show placeholder
+                _previewHtml = GeneratePlaceholderHtml("React components are stubs. Run agents to generate real code.");
+                return;
+            }
+
+            _previewHtml = $@"<!DOCTYPE html>
+<html lang=""en"">
+<head>
+    <meta charset=""UTF-8"">
+    <meta name=""viewport"" content=""width=device-width, initial-scale=1.0"">
+    <title>Preview</title>
+    <script src=""https://cdn.tailwindcss.com""></script>
+    <script src=""https://unpkg.com/react@18/umd/react.development.js""></script>
+    <script src=""https://unpkg.com/react-dom@18/umd/react-dom.development.js""></script>
+    <script src=""https://unpkg.com/@babel/standalone/babel.min.js""></script>
+    <link href=""https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"" rel=""stylesheet"">
+    <style>
+        * {{ margin: 0; padding: 0; box-sizing: border-box; }}
+        {allCss}
+    </style>
+</head>
+<body>
+    <div id=""root""></div>
+    <script type=""text/babel"" data-presets=""react"">
+        // React hooks - declared ONCE
+        const {{ useState, useEffect, useRef, useCallback, useMemo, useContext, createContext, useReducer }} = React;
+        
+        // Icon helper
+        const Icon = ({{ name, className = '' }}) => <i className={{`fa-solid fa-${{name}} ${{className}}`}}></i>;
+        
+        {components}
+        
+        // Find entry component
+        const RootApp = typeof App !== 'undefined' ? App : 
+                        typeof Home !== 'undefined' ? Home :
+                        typeof Main !== 'undefined' ? Main :
+                        typeof Dashboard !== 'undefined' ? Dashboard :
+                        () => <div className=""p-8 text-center""><h1 className=""text-xl text-red-500"">No App component</h1></div>;
+        
+        ReactDOM.createRoot(document.getElementById('root')).render(<RootApp />);
+    </script>
+</body>
+</html>";
+        }
+        else if (vueFiles.Any())
+        {
+            var mainVue = vueFiles.FirstOrDefault(f => f.Path.ToLower().Contains("app")) ?? vueFiles.First();
+            var templateMatch = Regex.Match(mainVue.Content, @"<template>([\s\S]*?)</template>");
+            var scriptMatch = Regex.Match(mainVue.Content, @"<script[^>]*>([\s\S]*?)</script>");
+            var styleMatch = Regex.Match(mainVue.Content, @"<style[^>]*>([\s\S]*?)</style>");
+            
+            var template = templateMatch.Success ? templateMatch.Groups[1].Value.Trim() : "<div>No template</div>";
+            var script = "";
+            if (scriptMatch.Success)
+            {
+                script = scriptMatch.Groups[1].Value;
+                script = Regex.Replace(script, @"import\s+.*?\n", "");
+                script = Regex.Replace(script, @"export\s+default\s*", "");
+            }
+            var vueStyle = styleMatch.Success ? styleMatch.Groups[1].Value : "";
+
+            _previewHtml = $@"<!DOCTYPE html>
+<html lang=""en"">
+<head>
+    <meta charset=""UTF-8"">
+    <meta name=""viewport"" content=""width=device-width, initial-scale=1.0"">
+    <title>Preview</title>
+    <script src=""https://cdn.tailwindcss.com""></script>
+    <script src=""https://unpkg.com/vue@3/dist/vue.global.js""></script>
+    <link href=""https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"" rel=""stylesheet"">
+    <style>* {{ margin: 0; padding: 0; box-sizing: border-box; }} {allCss} {vueStyle}</style>
+</head>
+<body>
+    <div id=""app"">{template}</div>
+    <script>
+        const {{ createApp, ref, reactive, computed, watch, onMounted }} = Vue;
+        createApp({script}).mount('#app');
+    </script>
+</body>
+</html>";
+        }
+        else if (htmlFiles.Any())
+        {
+            var mainHtml = htmlFiles.FirstOrDefault(f => f.Path.ToLower().Contains("index")) ?? htmlFiles.First();
+            var htmlContent = mainHtml.Content;
+            var allJs = string.Join("\n", jsFiles.Select(f => f.Content));
+            
+            if (htmlContent.Contains("<!DOCTYPE") || htmlContent.Contains("<html"))
+            {
+                if (!htmlContent.Contains("tailwindcss"))
+                    htmlContent = Regex.Replace(htmlContent, @"(<head[^>]*>)", "$1\n<script src=\"https://cdn.tailwindcss.com\"></script>");
+                if (!htmlContent.Contains("font-awesome"))
+                    htmlContent = Regex.Replace(htmlContent, @"(</head>)", "<link href=\"https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css\" rel=\"stylesheet\">\n$1");
+                if (!string.IsNullOrEmpty(allCss))
+                    htmlContent = Regex.Replace(htmlContent, @"(</head>)", $"<style>{allCss}</style>\n$1");
+                if (!string.IsNullOrEmpty(allJs))
+                    htmlContent = Regex.Replace(htmlContent, @"(</body>)", $"<script>{allJs}</script>\n$1");
+                _previewHtml = htmlContent;
+            }
+            else
+            {
+                _previewHtml = $@"<!DOCTYPE html>
+<html><head>
+<meta charset=""UTF-8""><meta name=""viewport"" content=""width=device-width, initial-scale=1.0"">
+<script src=""https://cdn.tailwindcss.com""></script>
+<link href=""https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"" rel=""stylesheet"">
+<style>* {{ margin: 0; padding: 0; box-sizing: border-box; }} {allCss}</style>
+</head><body>{htmlContent}<script>{allJs}</script></body></html>";
+            }
+        }
+        else
+        {
+            _previewHtml = GeneratePlaceholderHtml("No runnable code found. Files may be stubs - run agents to generate real code.");
+        }
+        
+        Console.WriteLine($"[PREVIEW] Generated {_previewHtml.Length} chars of HTML");
+    }
+
+    private string GeneratePlaceholderHtml(string message)
+    {
+        var fileListHtml = string.Join("", _fileList.Take(15).Select(f => 
+            $"<div class=\"flex items-center gap-3 p-3 hover:bg-gray-50 rounded-lg\"><span class=\"text-2xl\">{GetFileEmoji(f.Language)}</span><div><code class=\"text-sm font-medium\">{f.Path}</code><span class=\"text-xs text-gray-400 ml-2\">{f.Content.Length} chars</span></div></div>"));
+        return $@"<!DOCTYPE html>
+<html><head><meta charset=""UTF-8""><script src=""https://cdn.tailwindcss.com""></script></head>
+<body class=""bg-gradient-to-br from-gray-50 to-gray-100 min-h-screen p-8"">
+<div class=""max-w-2xl mx-auto"">
+<div class=""bg-white rounded-2xl shadow-xl p-8 mb-6"">
+<div class=""flex items-center gap-3 mb-4"">
+<div class=""w-12 h-12 bg-yellow-100 rounded-xl flex items-center justify-center text-2xl"">⚠️</div>
+<div><h1 class=""text-xl font-bold text-gray-800"">Preview Not Available</h1>
+<p class=""text-gray-500"">{message}</p></div></div>
+</div>
+<div class=""bg-white rounded-2xl shadow-lg p-6"">
+<h2 class=""font-semibold text-gray-700 mb-4"">📁 Project Files ({_fileList.Count})</h2>
+<div class=""divide-y"">{fileListHtml}</div>
+</div></div></body></html>";
+    }
+
+    private string GetFileEmoji(string lang) => lang switch 
+    {
+        "html" => "🌐", "css" => "🎨", "javascript" or "typescript" => "⚡", 
+        "vue" => "💚", "python" => "🐍", "csharp" => "💜", "markdown" => "📝", _ => "📄"
+    };
+
+    private string GetPreviewDataUrl()
+    {
+        if (string.IsNullOrEmpty(_previewHtml)) return "about:blank";
+        var base64 = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(_previewHtml));
+        return $"data:text/html;base64,{base64}";
+    }
+
+    private async Task TestPreview()
+    {
+        _view = "preview";
+        _previewHtml = @"<!DOCTYPE html>
+<html>
+<head>
+    <script src=""https://cdn.tailwindcss.com""></script>
+</head>
+<body class=""bg-gradient-to-br from-purple-500 to-pink-500 min-h-screen flex items-center justify-center"">
+    <div class=""bg-white rounded-2xl shadow-2xl p-8 text-center"">
+        <h1 class=""text-4xl font-bold text-gray-800 mb-4"">🎉 Preview Works!</h1>
+        <p class=""text-gray-600 mb-6"">If you can see this, the iframe is rendering correctly.</p>
+        <div class=""flex gap-4 justify-center"">
+            <button onclick=""alert('Button clicked!')"" class=""px-6 py-3 bg-purple-500 text-white rounded-lg hover:bg-purple-600 transition"">
+                Click Me
+            </button>
+        </div>
+        <p class=""mt-6 text-sm text-gray-400"">Tailwind CSS + JavaScript working ✓</p>
+    </div>
+</body>
+</html>";
+        StateHasChanged();
+        await Task.Delay(50); // Allow render
+        await UpdateIframeContent();
+    }
+
+    private void OpenContinue() { _taskTitle = ""; _taskDesc = ""; _showContinue = true; }
+    private void OpenCritique() { _critiqueText = ""; _showCritique = true; }
+
+    private async Task CreateContinueTask()
+    {
+        if (string.IsNullOrWhiteSpace(_taskTitle)) return;
+        await TaskService.CreateTaskAsync(new CreateTaskRequest { Title = _taskTitle, Description = $"{_taskDesc}\n\nExisting: {string.Join(", ", _fileList.Select(f => f.Path))}", ProjectId = ProjectId });
+        _showContinue = false;
+        Snackbar.Add("Task created!", Severity.Success);
+        await Load();
+    }
+
+    private async Task CreateCritiqueTask()
+    {
+        if (string.IsNullOrWhiteSpace(_critiqueText)) return;
+        await TaskService.CreateTaskAsync(new CreateTaskRequest { Title = $"Fix: {Truncate(_critiqueText, 40)}", Description = $"CRITIQUE:\n{_critiqueText}\n\nFiles: {string.Join(", ", _fileList.Select(f => f.Path))}", ProjectId = ProjectId });
+        _showCritique = false;
+        Snackbar.Add("Feedback submitted!", Severity.Success);
+        await Load();
+    }
+
+    private string Truncate(string s, int max) => s.Length > max ? s[..max] + "..." : s;
+    private string GetFileIcon(string lang) => lang switch { "html" => Icons.Material.Filled.Html, "css" => Icons.Material.Filled.Css, "javascript" or "typescript" => Icons.Material.Filled.Javascript, _ => Icons.Material.Filled.InsertDriveFile };
+    private string GetFileColor(string lang) => lang switch { "html" => "#e44d26", "css" => "#264de4", "javascript" => "#f7df1e", "typescript" => "#3178c6", "vue" => "#42b883", _ => "#888" };
+    private Color GetStatusColor(AgentPlatform.Shared.Models.TaskStatus s) => s switch { AgentPlatform.Shared.Models.TaskStatus.Completed => Color.Success, AgentPlatform.Shared.Models.TaskStatus.InProgress => Color.Info, AgentPlatform.Shared.Models.TaskStatus.AwaitingApproval => Color.Warning, _ => Color.Default };
+
+    private class SimpleFile { public string Path { get; set; } = ""; public string Name { get; set; } = ""; public string Content { get; set; } = ""; public string Language { get; set; } = ""; }
+}

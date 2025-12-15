@@ -1,0 +1,362 @@
+@page "/agents"
+@inject ISnackbar Snackbar
+
+<PageTitle>Agents - AI Agent Platform</PageTitle>
+
+<div class="agents-page">
+    <!-- Header -->
+    <div class="page-header">
+        <div class="header-content">
+            <div class="header-text">
+                <h1>AI Agents</h1>
+                <p>Meet your team of specialized AI development agents</p>
+            </div>
+            <div class="header-stats">
+                <div class="stat">
+                    <span class="stat-value">11</span>
+                    <span class="stat-label">Total Agents</span>
+                </div>
+                <div class="stat">
+                    <span class="stat-value">All</span>
+                    <span class="stat-label">Online</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Agent Grid -->
+    <div class="agents-grid">
+        @foreach (var agent in _agents)
+        {
+            <div class="agent-card">
+                <div class="agent-header">
+                    <div class="agent-avatar @agent.Color">
+                        <MudIcon Icon="@agent.Icon" />
+                    </div>
+                    <div class="agent-status online">
+                        <span class="status-dot"></span>
+                        Online
+                    </div>
+                </div>
+                <div class="agent-body">
+                    <h3>@agent.Name</h3>
+                    <p class="agent-role">@agent.Role</p>
+                    <p class="agent-description">@agent.Description</p>
+                </div>
+                <div class="agent-skills">
+                    @foreach (var skill in agent.Skills.Take(4))
+                    {
+                        <span class="skill-tag">@skill</span>
+                    }
+                </div>
+                <div class="agent-footer">
+                    <div class="agent-stats">
+                        <div class="agent-stat">
+                            <MudIcon Icon="@Icons.Material.Filled.Task" Size="Size.Small" />
+                            <span>@agent.TasksCompleted tasks</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+
+    <!-- How It Works -->
+    <div class="info-section">
+        <h2>How Agents Work Together</h2>
+        <div class="workflow-grid">
+            <div class="workflow-step">
+                <div class="step-number">1</div>
+                <h4>Task Triage</h4>
+                <p>The Triage Agent analyzes your request and routes it to the right specialists</p>
+            </div>
+            <div class="workflow-step">
+                <div class="step-number">2</div>
+                <h4>Specialized Work</h4>
+                <p>Each agent contributes their expertise - frontend, backend, security, etc.</p>
+            </div>
+            <div class="workflow-step">
+                <div class="step-number">3</div>
+                <h4>Quality Review</h4>
+                <p>QA and Security agents review the output for quality and vulnerabilities</p>
+            </div>
+            <div class="workflow-step">
+                <div class="step-number">4</div>
+                <h4>Delivery</h4>
+                <p>Your complete solution is compiled and ready for preview or download</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+    .agents-page {
+        padding: 24px;
+        max-width: 1400px;
+        margin: 0 auto;
+    }
+
+    .page-header {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        border-radius: 20px;
+        padding: 32px;
+        margin-bottom: 32px;
+        color: white;
+    }
+
+    .header-content {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+
+    .header-text h1 {
+        font-size: 32px;
+        font-weight: 700;
+        margin: 0 0 8px 0;
+    }
+
+    .header-text p {
+        opacity: 0.9;
+        margin: 0;
+    }
+
+    .header-stats {
+        display: flex;
+        gap: 32px;
+    }
+
+    .stat {
+        text-align: center;
+    }
+
+    .stat-value {
+        display: block;
+        font-size: 32px;
+        font-weight: 700;
+    }
+
+    .stat-label {
+        font-size: 14px;
+        opacity: 0.8;
+    }
+
+    .agents-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+        gap: 24px;
+        margin-bottom: 48px;
+    }
+
+    .agent-card {
+        background: white;
+        border-radius: 20px;
+        padding: 24px;
+        box-shadow: 0 2px 12px rgba(0,0,0,0.08);
+        transition: all 0.3s ease;
+    }
+
+    .agent-card:hover {
+        transform: translateY(-4px);
+        box-shadow: 0 12px 40px rgba(0,0,0,0.12);
+    }
+
+    .agent-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        margin-bottom: 16px;
+    }
+
+    .agent-avatar {
+        width: 56px;
+        height: 56px;
+        border-radius: 16px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: white;
+        font-size: 28px;
+    }
+
+    .agent-avatar.blue { background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%); }
+    .agent-avatar.green { background: linear-gradient(135deg, #10b981 0%, #059669 100%); }
+    .agent-avatar.purple { background: linear-gradient(135deg, #8b5cf6 0%, #6d28d9 100%); }
+    .agent-avatar.red { background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%); }
+    .agent-avatar.orange { background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%); }
+    .agent-avatar.teal { background: linear-gradient(135deg, #14b8a6 0%, #0d9488 100%); }
+    .agent-avatar.pink { background: linear-gradient(135deg, #ec4899 0%, #db2777 100%); }
+    .agent-avatar.indigo { background: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%); }
+    .agent-avatar.cyan { background: linear-gradient(135deg, #06b6d4 0%, #0891b2 100%); }
+    .agent-avatar.amber { background: linear-gradient(135deg, #f59e0b 0%, #b45309 100%); }
+    .agent-avatar.lime { background: linear-gradient(135deg, #84cc16 0%, #65a30d 100%); }
+
+    .agent-status {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 6px 12px;
+        border-radius: 20px;
+        font-size: 12px;
+        font-weight: 500;
+    }
+
+    .agent-status.online {
+        background: #dcfce7;
+        color: #166534;
+    }
+
+    .status-dot {
+        width: 8px;
+        height: 8px;
+        background: #10b981;
+        border-radius: 50%;
+        animation: pulse 2s infinite;
+    }
+
+    @@keyframes pulse {
+        0%, 100% { opacity: 1; }
+        50% { opacity: 0.5; }
+    }
+
+    .agent-body h3 {
+        font-size: 20px;
+        font-weight: 700;
+        color: #1a1a2e;
+        margin: 0 0 4px 0;
+    }
+
+    .agent-role {
+        font-size: 14px;
+        color: #667eea;
+        font-weight: 600;
+        margin: 0 0 12px 0;
+    }
+
+    .agent-description {
+        font-size: 14px;
+        color: #6b7280;
+        line-height: 1.6;
+        margin: 0 0 16px 0;
+    }
+
+    .agent-skills {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-bottom: 16px;
+    }
+
+    .skill-tag {
+        padding: 6px 12px;
+        background: #f3f4f6;
+        border-radius: 8px;
+        font-size: 12px;
+        font-weight: 500;
+        color: #374151;
+    }
+
+    .agent-footer {
+        padding-top: 16px;
+        border-top: 1px solid #f3f4f6;
+    }
+
+    .agent-stat {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 13px;
+        color: #6b7280;
+    }
+
+    .info-section {
+        background: white;
+        border-radius: 24px;
+        padding: 40px;
+        box-shadow: 0 2px 12px rgba(0,0,0,0.08);
+    }
+
+    .info-section h2 {
+        font-size: 24px;
+        font-weight: 700;
+        color: #1a1a2e;
+        text-align: center;
+        margin: 0 0 32px 0;
+    }
+
+    .workflow-grid {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 24px;
+    }
+
+    .workflow-step {
+        text-align: center;
+        padding: 24px;
+    }
+
+    .step-number {
+        width: 48px;
+        height: 48px;
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: white;
+        font-size: 20px;
+        font-weight: 700;
+        margin: 0 auto 16px;
+    }
+
+    .workflow-step h4 {
+        font-size: 16px;
+        font-weight: 600;
+        color: #1a1a2e;
+        margin: 0 0 8px 0;
+    }
+
+    .workflow-step p {
+        font-size: 14px;
+        color: #6b7280;
+        margin: 0;
+        line-height: 1.5;
+    }
+
+    @@media (max-width: 1024px) {
+        .workflow-grid {
+            grid-template-columns: repeat(2, 1fr);
+        }
+    }
+
+    @@media (max-width: 640px) {
+        .workflow-grid {
+            grid-template-columns: 1fr;
+        }
+
+        .header-content {
+            flex-direction: column;
+            text-align: center;
+            gap: 24px;
+        }
+    }
+</style>
+
+@code {
+    private List<AgentInfo> _agents = new()
+    {
+        new AgentInfo("Triage", "Task Router", "Analyzes incoming requests and routes them to the appropriate specialist agents", Icons.Material.Filled.AccountTree, "purple", new[] { "Analysis", "Routing", "Planning", "Coordination" }, 156),
+        new AgentInfo("Frontend Dev", "UI/UX Specialist", "Creates beautiful, responsive user interfaces with modern frameworks", Icons.Material.Filled.Web, "blue", new[] { "React", "Vue", "CSS", "TypeScript" }, 423),
+        new AgentInfo("Backend Dev", "API Architect", "Builds robust server-side applications and RESTful APIs", Icons.Material.Filled.Storage, "green", new[] { "Node.js", "Python", "C#", "Databases" }, 389),
+        new AgentInfo("Architecture", "System Designer", "Designs scalable system architectures and technical solutions", Icons.Material.Filled.Architecture, "indigo", new[] { "Design Patterns", "Microservices", "Cloud", "Scalability" }, 198),
+        new AgentInfo("Security", "Security Expert", "Audits code for vulnerabilities and implements security best practices", Icons.Material.Filled.Security, "red", new[] { "OWASP", "Encryption", "Auth", "Compliance" }, 267),
+        new AgentInfo("QA Engineer", "Quality Assurance", "Tests applications and ensures code quality meets standards", Icons.Material.Filled.BugReport, "orange", new[] { "Testing", "Automation", "Coverage", "Performance" }, 312),
+        new AgentInfo("SRE", "Reliability Engineer", "Ensures system reliability, monitoring, and incident response", Icons.Material.Filled.MonitorHeart, "teal", new[] { "Monitoring", "SLOs", "Incident Response", "Automation" }, 145),
+        new AgentInfo("Network", "Network Specialist", "Configures networking, DNS, load balancing, and connectivity", Icons.Material.Filled.Hub, "cyan", new[] { "DNS", "Load Balancing", "CDN", "Firewall" }, 89),
+        new AgentInfo("Debugger", "Debug Expert", "Identifies and resolves complex bugs and performance issues", Icons.Material.Filled.Troubleshoot, "amber", new[] { "Debugging", "Profiling", "Root Cause", "Optimization" }, 234),
+        new AgentInfo("Docs Writer", "Documentation", "Creates comprehensive documentation and technical guides", Icons.Material.Filled.Description, "lime", new[] { "Technical Writing", "API Docs", "Guides", "Comments" }, 178),
+        new AgentInfo("Product Manager", "Product Strategy", "Defines requirements and ensures alignment with user needs", Icons.Material.Filled.Category, "pink", new[] { "Requirements", "User Stories", "Prioritization", "Roadmap" }, 112)
+    };
+
+    private record AgentInfo(string Name, string Role, string Description, string Icon, string Color, string[] Skills, int TasksCompleted);
+}

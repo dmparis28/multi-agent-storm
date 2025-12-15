@@ -1,0 +1,523 @@
+@page "/settings"
+@inject ISnackbar Snackbar
+
+<PageTitle>Settings - AI Agent Platform</PageTitle>
+
+<div class="settings-page">
+    <!-- Header -->
+    <div class="page-header">
+        <div class="header-content">
+            <div class="header-text">
+                <h1>Settings</h1>
+                <p>Customize your AI Agent Platform experience</p>
+            </div>
+        </div>
+    </div>
+
+    <div class="settings-grid">
+        <!-- Appearance -->
+        <div class="settings-card">
+            <div class="card-header">
+                <MudIcon Icon="@Icons.Material.Filled.Palette" />
+                <h2>Appearance</h2>
+            </div>
+            <div class="card-body">
+                <div class="setting-item">
+                    <div class="setting-info">
+                        <span class="setting-name">Dark Mode</span>
+                        <span class="setting-desc">Use dark theme across the platform</span>
+                    </div>
+                    <label class="toggle">
+                        <input type="checkbox" @bind="_darkMode" />
+                        <span class="toggle-slider"></span>
+                    </label>
+                </div>
+                <div class="setting-item">
+                    <div class="setting-info">
+                        <span class="setting-name">Color Theme</span>
+                        <span class="setting-desc">Choose your accent color</span>
+                    </div>
+                    <div class="color-picker">
+                        @foreach (var color in _colors)
+                        {
+                            <button class="color-btn @(color == _selectedColor ? "selected" : "")" 
+                                    style="background: @color"
+                                    @onclick="@(() => _selectedColor = color)"></button>
+                        }
+                    </div>
+                </div>
+                <div class="setting-item">
+                    <div class="setting-info">
+                        <span class="setting-name">Compact Mode</span>
+                        <span class="setting-desc">Reduce spacing for more content</span>
+                    </div>
+                    <label class="toggle">
+                        <input type="checkbox" @bind="_compactMode" />
+                        <span class="toggle-slider"></span>
+                    </label>
+                </div>
+            </div>
+        </div>
+
+        <!-- Notifications -->
+        <div class="settings-card">
+            <div class="card-header">
+                <MudIcon Icon="@Icons.Material.Filled.Notifications" />
+                <h2>Notifications</h2>
+            </div>
+            <div class="card-body">
+                <div class="setting-item">
+                    <div class="setting-info">
+                        <span class="setting-name">Task Completion</span>
+                        <span class="setting-desc">Notify when tasks finish</span>
+                    </div>
+                    <label class="toggle">
+                        <input type="checkbox" @bind="_notifyTaskComplete" />
+                        <span class="toggle-slider"></span>
+                    </label>
+                </div>
+                <div class="setting-item">
+                    <div class="setting-info">
+                        <span class="setting-name">Budget Alerts</span>
+                        <span class="setting-desc">Warn when approaching limits</span>
+                    </div>
+                    <label class="toggle">
+                        <input type="checkbox" @bind="_notifyBudget" />
+                        <span class="toggle-slider"></span>
+                    </label>
+                </div>
+                <div class="setting-item">
+                    <div class="setting-info">
+                        <span class="setting-name">Error Alerts</span>
+                        <span class="setting-desc">Notify on task failures</span>
+                    </div>
+                    <label class="toggle">
+                        <input type="checkbox" @bind="_notifyErrors" />
+                        <span class="toggle-slider"></span>
+                    </label>
+                </div>
+                <div class="setting-item">
+                    <div class="setting-info">
+                        <span class="setting-name">Sound Effects</span>
+                        <span class="setting-desc">Play sounds for notifications</span>
+                    </div>
+                    <label class="toggle">
+                        <input type="checkbox" @bind="_soundEnabled" />
+                        <span class="toggle-slider"></span>
+                    </label>
+                </div>
+            </div>
+        </div>
+
+        <!-- AI Preferences -->
+        <div class="settings-card">
+            <div class="card-header">
+                <MudIcon Icon="@Icons.Material.Filled.SmartToy" />
+                <h2>AI Preferences</h2>
+            </div>
+            <div class="card-body">
+                <div class="setting-item">
+                    <div class="setting-info">
+                        <span class="setting-name">Default Model</span>
+                        <span class="setting-desc">AI model for new tasks</span>
+                    </div>
+                    <select class="select-input" @bind="_defaultModel">
+                        <option value="claude-sonnet">Claude Sonnet (Fast)</option>
+                        <option value="claude-opus">Claude Opus (Best)</option>
+                    </select>
+                </div>
+                <div class="setting-item">
+                    <div class="setting-info">
+                        <span class="setting-name">Max Agent Chain</span>
+                        <span class="setting-desc">Maximum agents per task</span>
+                    </div>
+                    <div class="number-input">
+                        <button @onclick="@(() => _maxAgents = Math.Max(1, _maxAgents - 1))">−</button>
+                        <span>@_maxAgents</span>
+                        <button @onclick="@(() => _maxAgents = Math.Min(10, _maxAgents + 1))">+</button>
+                    </div>
+                </div>
+                <div class="setting-item">
+                    <div class="setting-info">
+                        <span class="setting-name">Auto-approve Tasks</span>
+                        <span class="setting-desc">Skip approval for low-cost tasks</span>
+                    </div>
+                    <label class="toggle">
+                        <input type="checkbox" @bind="_autoApprove" />
+                        <span class="toggle-slider"></span>
+                    </label>
+                </div>
+                <div class="setting-item">
+                    <div class="setting-info">
+                        <span class="setting-name">Code Style</span>
+                        <span class="setting-desc">Preferred code formatting</span>
+                    </div>
+                    <select class="select-input" @bind="_codeStyle">
+                        <option value="modern">Modern (ES6+)</option>
+                        <option value="traditional">Traditional</option>
+                        <option value="minimal">Minimal</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+
+        <!-- Data & Privacy -->
+        <div class="settings-card">
+            <div class="card-header">
+                <MudIcon Icon="@Icons.Material.Filled.Security" />
+                <h2>Data & Privacy</h2>
+            </div>
+            <div class="card-body">
+                <div class="setting-item">
+                    <div class="setting-info">
+                        <span class="setting-name">Usage Analytics</span>
+                        <span class="setting-desc">Help improve the platform</span>
+                    </div>
+                    <label class="toggle">
+                        <input type="checkbox" @bind="_analytics" />
+                        <span class="toggle-slider"></span>
+                    </label>
+                </div>
+                <div class="setting-item">
+                    <div class="setting-info">
+                        <span class="setting-name">Store Task History</span>
+                        <span class="setting-desc">Keep completed task data</span>
+                    </div>
+                    <label class="toggle">
+                        <input type="checkbox" @bind="_storeHistory" />
+                        <span class="toggle-slider"></span>
+                    </label>
+                </div>
+                <div class="action-buttons">
+                    <button class="btn-outline" @onclick="ExportData">
+                        <MudIcon Icon="@Icons.Material.Filled.Download" Size="Size.Small" />
+                        Export Data
+                    </button>
+                    <button class="btn-danger" @onclick="ClearData">
+                        <MudIcon Icon="@Icons.Material.Filled.Delete" Size="Size.Small" />
+                        Clear All Data
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Save Button -->
+    <div class="save-section">
+        <button class="save-btn" @onclick="SaveSettings">
+            <MudIcon Icon="@Icons.Material.Filled.Save" Size="Size.Small" />
+            Save All Settings
+        </button>
+    </div>
+</div>
+
+<style>
+    .settings-page {
+        padding: 24px;
+        max-width: 1200px;
+        margin: 0 auto;
+    }
+
+    .page-header {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        border-radius: 20px;
+        padding: 32px;
+        margin-bottom: 24px;
+        color: white;
+    }
+
+    .header-text h1 {
+        font-size: 32px;
+        font-weight: 700;
+        margin: 0 0 8px 0;
+    }
+
+    .header-text p {
+        opacity: 0.9;
+        margin: 0;
+    }
+
+    .settings-grid {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 24px;
+        margin-bottom: 24px;
+    }
+
+    .settings-card {
+        background: white;
+        border-radius: 20px;
+        box-shadow: 0 2px 12px rgba(0,0,0,0.08);
+        overflow: hidden;
+    }
+
+    .card-header {
+        padding: 20px 24px;
+        border-bottom: 1px solid #f3f4f6;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+    }
+
+    .card-header h2 {
+        font-size: 18px;
+        font-weight: 600;
+        color: #1a1a2e;
+        margin: 0;
+    }
+
+    .card-body {
+        padding: 24px;
+    }
+
+    .setting-item {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 16px 0;
+        border-bottom: 1px solid #f3f4f6;
+    }
+
+    .setting-item:last-child {
+        border-bottom: none;
+    }
+
+    .setting-info {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+    }
+
+    .setting-name {
+        font-weight: 500;
+        color: #1a1a2e;
+    }
+
+    .setting-desc {
+        font-size: 13px;
+        color: #6b7280;
+    }
+
+    /* Toggle Switch */
+    .toggle {
+        position: relative;
+        display: inline-block;
+        width: 52px;
+        height: 28px;
+    }
+
+    .toggle input {
+        opacity: 0;
+        width: 0;
+        height: 0;
+    }
+
+    .toggle-slider {
+        position: absolute;
+        cursor: pointer;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background: #e5e7eb;
+        border-radius: 28px;
+        transition: 0.3s;
+    }
+
+    .toggle-slider:before {
+        position: absolute;
+        content: "";
+        height: 22px;
+        width: 22px;
+        left: 3px;
+        bottom: 3px;
+        background: white;
+        border-radius: 50%;
+        transition: 0.3s;
+        box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+    }
+
+    .toggle input:checked + .toggle-slider {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    }
+
+    .toggle input:checked + .toggle-slider:before {
+        transform: translateX(24px);
+    }
+
+    /* Color Picker */
+    .color-picker {
+        display: flex;
+        gap: 8px;
+    }
+
+    .color-btn {
+        width: 32px;
+        height: 32px;
+        border-radius: 8px;
+        border: 3px solid transparent;
+        cursor: pointer;
+        transition: all 0.2s;
+    }
+
+    .color-btn.selected {
+        border-color: #1a1a2e;
+        transform: scale(1.1);
+    }
+
+    /* Select Input */
+    .select-input {
+        padding: 10px 16px;
+        border: 2px solid #e5e7eb;
+        border-radius: 10px;
+        font-size: 14px;
+        background: white;
+        cursor: pointer;
+        min-width: 160px;
+    }
+
+    .select-input:focus {
+        border-color: #667eea;
+        outline: none;
+    }
+
+    /* Number Input */
+    .number-input {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+    }
+
+    .number-input button {
+        width: 32px;
+        height: 32px;
+        border: 2px solid #e5e7eb;
+        border-radius: 8px;
+        background: white;
+        font-size: 18px;
+        cursor: pointer;
+        transition: all 0.2s;
+    }
+
+    .number-input button:hover {
+        border-color: #667eea;
+        color: #667eea;
+    }
+
+    .number-input span {
+        font-size: 18px;
+        font-weight: 600;
+        min-width: 30px;
+        text-align: center;
+    }
+
+    /* Action Buttons */
+    .action-buttons {
+        display: flex;
+        gap: 12px;
+        margin-top: 16px;
+    }
+
+    .btn-outline {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 10px 16px;
+        border: 2px solid #e5e7eb;
+        border-radius: 10px;
+        background: white;
+        font-size: 14px;
+        font-weight: 500;
+        cursor: pointer;
+        transition: all 0.2s;
+    }
+
+    .btn-outline:hover {
+        border-color: #667eea;
+        color: #667eea;
+    }
+
+    .btn-danger {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 10px 16px;
+        border: 2px solid #fee2e2;
+        border-radius: 10px;
+        background: #fee2e2;
+        color: #dc2626;
+        font-size: 14px;
+        font-weight: 500;
+        cursor: pointer;
+        transition: all 0.2s;
+    }
+
+    .btn-danger:hover {
+        background: #fecaca;
+    }
+
+    /* Save Section */
+    .save-section {
+        display: flex;
+        justify-content: flex-end;
+    }
+
+    .save-btn {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 16px 32px;
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        color: white;
+        border: none;
+        border-radius: 14px;
+        font-size: 16px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.2s;
+    }
+
+    .save-btn:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 8px 25px rgba(102, 126, 234, 0.4);
+    }
+
+    @@media (max-width: 768px) {
+        .settings-grid {
+            grid-template-columns: 1fr;
+        }
+    }
+</style>
+
+@code {
+    private bool _darkMode = false;
+    private bool _compactMode = false;
+    private string _selectedColor = "#667eea";
+    private bool _notifyTaskComplete = true;
+    private bool _notifyBudget = true;
+    private bool _notifyErrors = true;
+    private bool _soundEnabled = false;
+    private string _defaultModel = "claude-sonnet";
+    private int _maxAgents = 5;
+    private bool _autoApprove = false;
+    private string _codeStyle = "modern";
+    private bool _analytics = true;
+    private bool _storeHistory = true;
+
+    private List<string> _colors = new() { "#667eea", "#3b82f6", "#10b981", "#f59e0b", "#ef4444", "#8b5cf6" };
+
+    private void SaveSettings()
+    {
+        Snackbar.Add("Settings saved successfully!", Severity.Success);
+    }
+
+    private void ExportData()
+    {
+        Snackbar.Add("Exporting data...", Severity.Info);
+    }
+
+    private void ClearData()
+    {
+        Snackbar.Add("Data cleared", Severity.Warning);
+    }
+}

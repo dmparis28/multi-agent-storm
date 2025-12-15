@@ -1,0 +1,41 @@
+@* AgentChip.razor *@
+@using AgentPlatform.Shared.Models
+
+<MudChip Color="@GetColor()" Size="Size.Small" Icon="@GetIcon()">@Agent</MudChip>
+
+@code {
+    [Parameter]
+    public AgentType Agent { get; set; }
+
+    private Color GetColor() => Agent switch
+    {
+        AgentType.Triage => Color.Primary,
+        AgentType.FrontendDev => Color.Info,
+        AgentType.BackendDev => Color.Success,
+        AgentType.Architecture => Color.Warning,
+        AgentType.SecurityAudit => Color.Error,
+        AgentType.QA => Color.Secondary,
+        AgentType.SRE => Color.Tertiary,
+        AgentType.Networking => Color.Primary,
+        AgentType.Debug => Color.Error,
+        AgentType.Documentation => Color.Success,
+        AgentType.ProjectManagement => Color.Warning,
+        _ => Color.Default
+    };
+
+    private string GetIcon() => Agent switch
+    {
+        AgentType.Triage => Icons.Material.Filled.CallSplit,
+        AgentType.FrontendDev => Icons.Material.Filled.Web,
+        AgentType.BackendDev => Icons.Material.Filled.Storage,
+        AgentType.Architecture => Icons.Material.Filled.AccountTree,
+        AgentType.SecurityAudit => Icons.Material.Filled.Security,
+        AgentType.QA => Icons.Material.Filled.BugReport,
+        AgentType.SRE => Icons.Material.Filled.Cloud,
+        AgentType.Networking => Icons.Material.Filled.Hub,
+        AgentType.Debug => Icons.Material.Filled.Troubleshoot,
+        AgentType.Documentation => Icons.Material.Filled.Description,
+        AgentType.ProjectManagement => Icons.Material.Filled.Assignment,
+        _ => Icons.Material.Filled.SmartToy
+    };
+}

@@ -1,0 +1,41 @@
+@page "/authentication/{action}"
+@inject NavigationManager Navigation
+
+<MudContainer MaxWidth="MaxWidth.Small" Class="mt-16">
+    <MudPaper Class="pa-8 text-center">
+        @if (Action == "login")
+        {
+            <MudIcon Icon="@Icons.Material.Filled.CheckCircle" Color="Color.Success" 
+                     Style="font-size: 64px;" Class="mb-4" />
+            <MudText Typo="Typo.h5" Class="mb-2">Logged In (MVP Mode)</MudText>
+            <MudText Typo="Typo.body1" Color="Color.Secondary" Class="mb-4">
+                Using mock authentication for demo purposes.
+            </MudText>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" Href="/">
+                Go to Dashboard
+            </MudButton>
+        }
+        else if (Action == "logout")
+        {
+            <MudIcon Icon="@Icons.Material.Filled.Logout" Color="Color.Info" 
+                     Style="font-size: 64px;" Class="mb-4" />
+            <MudText Typo="Typo.h5" Class="mb-2">Logged Out</MudText>
+            <MudText Typo="Typo.body1" Color="Color.Secondary" Class="mb-4">
+                You have been logged out.
+            </MudText>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" Href="/">
+                Return Home
+            </MudButton>
+        }
+        else
+        {
+            <MudProgressCircular Indeterminate="true" Class="mb-4" />
+            <MudText Typo="Typo.h5">Processing...</MudText>
+        }
+    </MudPaper>
+</MudContainer>
+
+@code {
+    [Parameter]
+    public string? Action { get; set; }
+}

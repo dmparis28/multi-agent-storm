@@ -1,0 +1,662 @@
+@page "/"
+@using AgentPlatform.Shared.DTOs
+@using AgentPlatform.Shared.Models
+@inject ITaskService TaskService
+@inject IBudgetService BudgetService
+@inject IProjectService ProjectService
+@inject NavigationManager Nav
+@inject ISnackbar Snackbar
+
+<PageTitle>Dashboard - AI Agent Platform</PageTitle>
+
+<div class="dashboard">
+    <!-- Welcome Header -->
+    <div class="welcome-header">
+        <div class="welcome-content">
+            <h1>Welcome back! 👋</h1>
+            <p>Your AI agents are ready to build. What would you like to create today?</p>
+        </div>
+        <div class="quick-actions">
+            <button class="action-btn primary" @onclick="@(() => Nav.NavigateTo("/projects"))">
+                <MudIcon Icon="@Icons.Material.Filled.Add" />
+                New Project
+            </button>
+        </div>
+    </div>
+
+    <!-- Stats Grid -->
+    <div class="stats-grid">
+        <div class="stat-card">
+            <div class="stat-icon blue">
+                <MudIcon Icon="@Icons.Material.Filled.Folder" />
+            </div>
+            <div class="stat-info">
+                <span class="stat-value">@_projectCount</span>
+                <span class="stat-label">Projects</span>
+            </div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-icon purple">
+                <MudIcon Icon="@Icons.Material.Filled.TaskAlt" />
+            </div>
+            <div class="stat-info">
+                <span class="stat-value">@_taskCount</span>
+                <span class="stat-label">Tasks</span>
+            </div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-icon green">
+                <MudIcon Icon="@Icons.Material.Filled.CheckCircle" />
+            </div>
+            <div class="stat-info">
+                <span class="stat-value">@_completedCount</span>
+                <span class="stat-label">Completed</span>
+            </div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-icon orange">
+                <MudIcon Icon="@Icons.Material.Filled.AccountBalance" />
+            </div>
+            <div class="stat-info">
+                <span class="stat-value">$@(_budget?.DailySpent.ToString("F2") ?? "0.00")</span>
+                <span class="stat-label">Today's Spend</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Grid -->
+    <div class="main-grid">
+        <!-- Quick Create -->
+        <div class="card quick-create">
+            <div class="card-header">
+                <h2><MudIcon Icon="@Icons.Material.Filled.RocketLaunch" /> Quick Create</h2>
+            </div>
+            <div class="card-body">
+                <div class="input-group">
+                    <input type="text" @bind="_taskTitle" placeholder="Describe what you want to build..." class="task-input" />
+                </div>
+                <div class="tech-selector">
+                    @foreach (var stack in _stacks)
+                    {
+                        <div class="tech-option @(_selectedStack == stack.Value ? "selected" : "")" 
+                             @onclick="@(() => _selectedStack = stack.Value)">
+                            @stack.Name
+                        </div>
+                    }
+                </div>
+                <button class="submit-btn" @onclick="CreateQuickTask" disabled="@(string.IsNullOrWhiteSpace(_taskTitle) || _submitting)">
+                    @if (_submitting)
+                    {
+                        <MudProgressCircular Size="Size.Small" Indeterminate="true" />
+                        <span>Creating...</span>
+                    }
+                    else
+                    {
+                        <MudIcon Icon="@Icons.Material.Filled.AutoAwesome" />
+                        <span>Generate with AI</span>
+                    }
+                </button>
+            </div>
+        </div>
+
+        <!-- Recent Tasks -->
+        <div class="card recent-tasks">
+            <div class="card-header">
+                <h2><MudIcon Icon="@Icons.Material.Filled.History" /> Recent Tasks</h2>
+                <a href="/tasks" class="view-all">View All →</a>
+            </div>
+            <div class="card-body">
+                @if (_tasks?.Tasks?.Any() == true)
+                {
+                    <div class="task-list">
+                        @foreach (var task in _tasks.Tasks.Take(5))
+                        {
+                            <div class="task-item" @onclick="@(() => Nav.NavigateTo($"/tasks/{task.Id}"))">
+                                <div class="task-status @GetStatusClass(task.Status)"></div>
+                                <div class="task-info">
+                                    <span class="task-title">@task.Title</span>
+                                    <span class="task-meta">@task.Status • @task.CreatedAt.ToString("MMM dd, HH:mm")</span>
+                                </div>
+                                <MudIcon Icon="@Icons.Material.Filled.ChevronRight" Class="task-arrow" />
+                            </div>
+                        }
+                    </div>
+                }
+                else
+                {
+                    <div class="empty-state">
+                        <MudIcon Icon="@Icons.Material.Filled.Inbox" />
+                        <p>No tasks yet. Create your first one above!</p>
+                    </div>
+                }
+            </div>
+        </div>
+
+        <!-- Budget Overview -->
+        <div class="card budget-card">
+            <div class="card-header">
+                <h2><MudIcon Icon="@Icons.Material.Filled.Analytics" /> Budget</h2>
+            </div>
+            <div class="card-body">
+                <div class="budget-meter">
+                    <div class="meter-label">
+                        <span>Daily Usage</span>
+                        <span>$@(_budget?.DailySpent.ToString("F2") ?? "0") / $@(_budget?.DailyLimit.ToString("F0") ?? "25")</span>
+                    </div>
+                    <div class="meter-bar">
+                        <div class="meter-fill" style="width: @(DailyPercent)%"></div>
+                    </div>
+                </div>
+                <div class="budget-meter">
+                    <div class="meter-label">
+                        <span>Monthly Usage</span>
+                        <span>$@(_budget?.MonthlySpent.ToString("F2") ?? "0") / $@(_budget?.MonthlyLimit.ToString("F0") ?? "650")</span>
+                    </div>
+                    <div class="meter-bar">
+                        <div class="meter-fill monthly" style="width: @(MonthlyPercent)%"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Agents Status -->
+        <div class="card agents-card">
+            <div class="card-header">
+                <h2><MudIcon Icon="@Icons.Material.Filled.SmartToy" /> Active Agents</h2>
+            </div>
+            <div class="card-body">
+                <div class="agents-grid">
+                    @foreach (var agent in _agents)
+                    {
+                        <div class="agent-badge">
+                            <div class="agent-icon @agent.Color">
+                                <MudIcon Icon="@agent.Icon" Size="Size.Small" />
+                            </div>
+                            <span>@agent.Name</span>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+    .dashboard {
+        padding: 24px;
+        max-width: 1400px;
+        margin: 0 auto;
+    }
+
+    .welcome-header {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        border-radius: 24px;
+        padding: 40px;
+        color: white;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 24px;
+    }
+
+    .welcome-content h1 {
+        font-size: 32px;
+        font-weight: 700;
+        margin: 0 0 8px 0;
+    }
+
+    .welcome-content p {
+        font-size: 16px;
+        opacity: 0.9;
+        margin: 0;
+    }
+
+    .action-btn {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 14px 28px;
+        border: none;
+        border-radius: 14px;
+        font-size: 15px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.2s;
+    }
+
+    .action-btn.primary {
+        background: white;
+        color: #667eea;
+    }
+
+    .action-btn.primary:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 8px 25px rgba(0,0,0,0.2);
+    }
+
+    .stats-grid {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 20px;
+        margin-bottom: 24px;
+    }
+
+    .stat-card {
+        background: white;
+        border-radius: 16px;
+        padding: 24px;
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        box-shadow: 0 2px 12px rgba(0,0,0,0.08);
+    }
+
+    .stat-icon {
+        width: 56px;
+        height: 56px;
+        border-radius: 14px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: white;
+    }
+
+    .stat-icon.blue { background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%); }
+    .stat-icon.purple { background: linear-gradient(135deg, #8b5cf6 0%, #6d28d9 100%); }
+    .stat-icon.green { background: linear-gradient(135deg, #10b981 0%, #059669 100%); }
+    .stat-icon.orange { background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%); }
+
+    .stat-info {
+        display: flex;
+        flex-direction: column;
+    }
+
+    .stat-value {
+        font-size: 28px;
+        font-weight: 700;
+        color: #1a1a2e;
+    }
+
+    .stat-label {
+        font-size: 14px;
+        color: #6b7280;
+    }
+
+    .main-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 24px;
+    }
+
+    .card {
+        background: white;
+        border-radius: 20px;
+        box-shadow: 0 2px 12px rgba(0,0,0,0.08);
+        overflow: hidden;
+    }
+
+    .card-header {
+        padding: 20px 24px;
+        border-bottom: 1px solid #f3f4f6;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+
+    .card-header h2 {
+        font-size: 18px;
+        font-weight: 600;
+        color: #1a1a2e;
+        margin: 0;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .view-all {
+        font-size: 14px;
+        color: #667eea;
+        text-decoration: none;
+        font-weight: 500;
+    }
+
+    .card-body {
+        padding: 24px;
+    }
+
+    /* Quick Create */
+    .quick-create {
+        grid-column: span 2;
+    }
+
+    .task-input {
+        width: 100%;
+        padding: 16px 20px;
+        border: 2px solid #e5e7eb;
+        border-radius: 14px;
+        font-size: 16px;
+        outline: none;
+        transition: border-color 0.2s;
+    }
+
+    .task-input:focus {
+        border-color: #667eea;
+    }
+
+    .tech-selector {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin: 16px 0;
+    }
+
+    .tech-option {
+        padding: 8px 16px;
+        border: 2px solid #e5e7eb;
+        border-radius: 10px;
+        font-size: 13px;
+        font-weight: 500;
+        cursor: pointer;
+        transition: all 0.2s;
+        color: #374151;
+        background: white;
+    }
+
+    .tech-option:hover {
+        border-color: #667eea;
+        color: #667eea;
+    }
+
+    .tech-option.selected {
+        background: #667eea;
+        border-color: #667eea;
+        color: white;
+    }
+
+    .submit-btn {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        width: 100%;
+        padding: 16px;
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        border: none;
+        border-radius: 14px;
+        color: white;
+        font-size: 16px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.2s;
+    }
+
+    .submit-btn:hover:not(:disabled) {
+        transform: translateY(-2px);
+        box-shadow: 0 8px 25px rgba(102, 126, 234, 0.4);
+    }
+
+    .submit-btn:disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
+    }
+
+    /* Task List */
+    .task-list {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+    }
+
+    .task-item {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        padding: 16px;
+        background: #f9fafb;
+        border-radius: 12px;
+        cursor: pointer;
+        transition: all 0.2s;
+    }
+
+    .task-item:hover {
+        background: #f3f4f6;
+        transform: translateX(4px);
+    }
+
+    .task-status {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+    }
+
+    .task-status.completed { background: #10b981; }
+    .task-status.inprogress { background: #3b82f6; }
+    .task-status.pending { background: #f59e0b; }
+    .task-status.failed { background: #ef4444; }
+    .task-status.awaitingapproval { background: #8b5cf6; }
+
+    .task-info {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+    }
+
+    .task-title {
+        font-weight: 500;
+        color: #1a1a2e;
+    }
+
+    .task-meta {
+        font-size: 13px;
+        color: #6b7280;
+    }
+
+    .task-arrow {
+        color: #9ca3af;
+    }
+
+    .empty-state {
+        text-align: center;
+        padding: 40px;
+        color: #9ca3af;
+    }
+
+    .empty-state p {
+        margin: 12px 0 0 0;
+    }
+
+    /* Budget */
+    .budget-meter {
+        margin-bottom: 20px;
+    }
+
+    .budget-meter:last-child {
+        margin-bottom: 0;
+    }
+
+    .meter-label {
+        display: flex;
+        justify-content: space-between;
+        font-size: 14px;
+        margin-bottom: 8px;
+    }
+
+    .meter-label span:first-child {
+        color: #374151;
+        font-weight: 500;
+    }
+
+    .meter-label span:last-child {
+        color: #6b7280;
+    }
+
+    .meter-bar {
+        height: 10px;
+        background: #e5e7eb;
+        border-radius: 10px;
+        overflow: hidden;
+    }
+
+    .meter-fill {
+        height: 100%;
+        background: linear-gradient(90deg, #667eea 0%, #764ba2 100%);
+        border-radius: 10px;
+        transition: width 0.5s ease;
+    }
+
+    .meter-fill.monthly {
+        background: linear-gradient(90deg, #10b981 0%, #059669 100%);
+    }
+
+    /* Agents */
+    .agents-grid {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+    }
+
+    .agent-badge {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 10px 16px;
+        background: #f9fafb;
+        border-radius: 10px;
+        font-size: 13px;
+        font-weight: 500;
+        color: #374151;
+    }
+
+    .agent-badge span {
+        color: #374151;
+    }
+
+    .agent-icon {
+        width: 28px;
+        height: 28px;
+        border-radius: 8px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: white;
+    }
+
+    .agent-icon.blue { background: #3b82f6; }
+    .agent-icon.green { background: #10b981; }
+    .agent-icon.purple { background: #8b5cf6; }
+    .agent-icon.orange { background: #f59e0b; }
+    .agent-icon.red { background: #ef4444; }
+    .agent-icon.teal { background: #14b8a6; }
+
+    @@media (max-width: 1024px) {
+        .stats-grid {
+            grid-template-columns: repeat(2, 1fr);
+        }
+
+        .main-grid {
+            grid-template-columns: 1fr;
+        }
+
+        .quick-create {
+            grid-column: span 1;
+        }
+    }
+
+    @@media (max-width: 640px) {
+        .stats-grid {
+            grid-template-columns: 1fr;
+        }
+
+        .welcome-header {
+            flex-direction: column;
+            text-align: center;
+            gap: 20px;
+        }
+    }
+</style>
+
+@code {
+    private TaskListResponse? _tasks;
+    private BudgetResponse? _budget;
+    private int _projectCount = 0;
+    private int _taskCount = 0;
+    private int _completedCount = 0;
+    private string _taskTitle = "";
+    private string _selectedStack = "vanilla";
+    private bool _submitting = false;
+
+    private double DailyPercent => _budget != null && _budget.DailyLimit > 0 
+        ? Math.Min(100, (double)(_budget.DailySpent / _budget.DailyLimit) * 100) : 0;
+
+    private double MonthlyPercent => _budget != null && _budget.MonthlyLimit > 0 
+        ? Math.Min(100, (double)(_budget.MonthlySpent / _budget.MonthlyLimit) * 100) : 0;
+
+    private List<(string Value, string Name)> _stacks = new()
+    {
+        ("vanilla", "HTML/CSS/JS"),
+        ("react", "React"),
+        ("vue", "Vue.js"),
+        ("nextjs", "Next.js"),
+        ("python-fastapi", "Python")
+    };
+
+    private List<(string Name, string Icon, string Color)> _agents = new()
+    {
+        ("Frontend", Icons.Material.Filled.Web, "blue"),
+        ("Backend", Icons.Material.Filled.Storage, "green"),
+        ("Architecture", Icons.Material.Filled.Architecture, "purple"),
+        ("Security", Icons.Material.Filled.Security, "red"),
+        ("QA", Icons.Material.Filled.BugReport, "orange"),
+        ("DevOps", Icons.Material.Filled.Cloud, "teal")
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _tasks = await TaskService.GetTasksAsync(1, 10);
+            _budget = await BudgetService.GetBudgetAsync();
+            var projects = await ProjectService.GetProjectsAsync();
+            
+            _projectCount = projects?.Count ?? 0;
+            _taskCount = _tasks?.TotalCount ?? 0;
+            _completedCount = _tasks?.Tasks?.Count(t => t.Status == AgentPlatform.Shared.Models.TaskStatus.Completed) ?? 0;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Dashboard load error: {ex.Message}");
+        }
+    }
+
+    private async Task CreateQuickTask()
+    {
+        if (string.IsNullOrWhiteSpace(_taskTitle)) return;
+
+        _submitting = true;
+        try
+        {
+            var result = await TaskService.CreateTaskAsync(new CreateTaskRequest
+            {
+                Title = _taskTitle,
+                Description = $"Quick task created from dashboard.\n\n[Tech Stack: {_selectedStack}]",
+                TechStack = _selectedStack
+            });
+
+            if (result != null)
+            {
+                Snackbar.Add("Task created! Redirecting...", Severity.Success);
+                _taskTitle = "";
+                Nav.NavigateTo($"/tasks/{result.Id}");
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add("Error creating task", Severity.Error);
+            Console.WriteLine($"Create task error: {ex.Message}");
+        }
+        _submitting = false;
+    }
+
+    private string GetStatusClass(AgentPlatform.Shared.Models.TaskStatus status) => status.ToString().ToLower();
+}

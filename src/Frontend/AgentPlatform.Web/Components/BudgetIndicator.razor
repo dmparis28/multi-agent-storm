@@ -1,0 +1,42 @@
+@* BudgetIndicator.razor *@
+@inject IBudgetService BudgetService
+
+<MudTooltip Text="@_tooltipText">
+    <MudChip Color="@_chipColor" Size="Size.Small" Class="ml-2">
+        @if (_budget != null)
+        {
+            <span>$@_budget.DailyRemaining.ToString("F2") left today</span>
+        }
+        else
+        {
+            <MudProgressCircular Size="Size.Small" Indeterminate="true" />
+        }
+    </MudChip>
+</MudTooltip>
+
+@code {
+    private BudgetResponse? _budget;
+    private Color _chipColor = Color.Success;
+    private string _tooltipText = "Loading budget...";
+
+    protected override async Task OnInitializedAsync()
+    {
+        _budget = await BudgetService.GetBudgetAsync();
+        UpdateIndicator();
+    }
+
+    private void UpdateIndicator()
+    {
+        if (_budget == null) return;
+
+        var percentUsed = (_budget.DailySpent / _budget.DailyLimit) * 100;
+        _chipColor = percentUsed switch
+        {
+            > 90 => Color.Error,
+            > 75 => Color.Warning,
+            _ => Color.Success
+        };
+
+        _tooltipText = $"Daily: ${_budget.DailySpent:F2}/${_budget.DailyLimit:F2}\nMonthly: ${_budget.MonthlySpent:F2}/${_budget.MonthlyLimit:F2}";
+    }
+}

@@ -1,0 +1,304 @@
+@using AgentPlatform.Shared.DTOs
+@using AgentPlatform.Shared.Models
+
+@if (Visible)
+{
+    <div class="progress-overlay">
+        <div class="progress-dialog">
+            <div class="progress-header">
+                <div class="progress-icon @GetStageClass()">
+                    @if (Progress?.Stage == "Complete")
+                    {
+                        <MudIcon Icon="@Icons.Material.Filled.CheckCircle" Size="Size.Large" />
+                    }
+                    else if (Progress?.Stage == "Failed")
+                    {
+                        <MudIcon Icon="@Icons.Material.Filled.Error" Size="Size.Large" />
+                    }
+                    else
+                    {
+                        <MudProgressCircular Size="Size.Large" Indeterminate="true" Color="Color.Primary" />
+                    }
+                </div>
+                <h2>@GetTitle()</h2>
+                <p class="progress-subtitle">@(Progress?.Message ?? "Initializing...")</p>
+            </div>
+
+            <div class="progress-content">
+                <!-- Main Progress Bar -->
+                <div class="progress-bar-container">
+                    <div class="progress-bar">
+                        <div class="progress-fill @GetStageClass()" style="width: @(Progress?.Percentage ?? 0)%"></div>
+                    </div>
+                    <span class="progress-percent">@(Progress?.Percentage ?? 0)%</span>
+                </div>
+
+                <!-- Current Stage -->
+                <div class="current-stage">
+                    <div class="stage-indicator">
+                        <span class="stage-label">@(Progress?.Stage ?? "Initializing")</span>
+                        @if (!string.IsNullOrEmpty(Progress?.CurrentAgent))
+                        {
+                            <span class="agent-badge">
+                                <MudIcon Icon="@Icons.Material.Filled.SmartToy" Size="Size.Small" />
+                                @Progress.CurrentAgent
+                            </span>
+                        }
+                    </div>
+                    @if (Progress?.TotalAgents > 0)
+                    {
+                        <span class="agent-progress">Agent @(Progress.CompletedAgents + 1) of @Progress.TotalAgents</span>
+                    }
+                </div>
+
+                <!-- Completed Steps -->
+                @if (Progress?.CompletedSteps?.Any() == true)
+                {
+                    <div class="steps-container">
+                        <h4>Progress Log</h4>
+                        <div class="steps-list">
+                            @foreach (var step in Progress.CompletedSteps.TakeLast(6))
+                            {
+                                <div class="step-item @(step.StartsWith("✓") ? "success" : step.StartsWith("⚠") ? "warning" : step.StartsWith("✗") ? "error" : "")">
+                                    @step
+                                </div>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+
+            @if (Progress?.Stage == "Complete" || Progress?.Stage == "Failed")
+            {
+                <div class="progress-actions">
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="OnComplete">
+                        @(Progress?.Stage == "Complete" ? "View Project" : "Close")
+                    </MudButton>
+                </div>
+            }
+        </div>
+    </div>
+}
+
+<style>
+    .progress-overlay {
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background: rgba(0, 0, 0, 0.7);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 9999;
+        backdrop-filter: blur(4px);
+    }
+
+    .progress-dialog {
+        background: white;
+        border-radius: 24px;
+        padding: 32px;
+        width: 90%;
+        max-width: 500px;
+        box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+        animation: slideIn 0.3s ease;
+    }
+
+    @@keyframes slideIn {
+        from { opacity: 0; transform: translateY(-20px); }
+        to { opacity: 1; transform: translateY(0); }
+    }
+
+    .progress-header {
+        text-align: center;
+        margin-bottom: 24px;
+    }
+
+    .progress-icon {
+        width: 80px;
+        height: 80px;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        margin: 0 auto 16px;
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        color: white;
+    }
+
+    .progress-icon.complete {
+        background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+    }
+
+    .progress-icon.failed {
+        background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
+    }
+
+    .progress-header h2 {
+        font-size: 24px;
+        font-weight: 700;
+        color: #1a1a2e;
+        margin: 0 0 8px 0;
+    }
+
+    .progress-subtitle {
+        color: #6b7280;
+        font-size: 14px;
+        margin: 0;
+    }
+
+    .progress-content {
+        margin-bottom: 24px;
+    }
+
+    .progress-bar-container {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin-bottom: 16px;
+    }
+
+    .progress-bar {
+        flex: 1;
+        height: 12px;
+        background: #e5e7eb;
+        border-radius: 12px;
+        overflow: hidden;
+    }
+
+    .progress-fill {
+        height: 100%;
+        background: linear-gradient(90deg, #667eea 0%, #764ba2 100%);
+        border-radius: 12px;
+        transition: width 0.5s ease;
+    }
+
+    .progress-fill.complete {
+        background: linear-gradient(90deg, #10b981 0%, #059669 100%);
+    }
+
+    .progress-fill.failed {
+        background: linear-gradient(90deg, #ef4444 0%, #dc2626 100%);
+    }
+
+    .progress-percent {
+        font-size: 16px;
+        font-weight: 700;
+        color: #1a1a2e;
+        min-width: 45px;
+        text-align: right;
+    }
+
+    .current-stage {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 12px 16px;
+        background: #f9fafb;
+        border-radius: 12px;
+        margin-bottom: 16px;
+    }
+
+    .stage-indicator {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .stage-label {
+        font-weight: 600;
+        color: #374151;
+    }
+
+    .agent-badge {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        padding: 4px 10px;
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        color: white;
+        border-radius: 20px;
+        font-size: 12px;
+        font-weight: 500;
+    }
+
+    .agent-progress {
+        font-size: 13px;
+        color: #6b7280;
+    }
+
+    .steps-container {
+        border-top: 1px solid #e5e7eb;
+        padding-top: 16px;
+    }
+
+    .steps-container h4 {
+        font-size: 13px;
+        font-weight: 600;
+        color: #6b7280;
+        margin: 0 0 12px 0;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+    }
+
+    .steps-list {
+        max-height: 180px;
+        overflow-y: auto;
+    }
+
+    .step-item {
+        padding: 8px 12px;
+        border-radius: 8px;
+        font-size: 13px;
+        margin-bottom: 4px;
+        background: #f9fafb;
+        color: #374151;
+    }
+
+    .step-item.success {
+        background: #ecfdf5;
+        color: #059669;
+    }
+
+    .step-item.warning {
+        background: #fffbeb;
+        color: #d97706;
+    }
+
+    .step-item.error {
+        background: #fef2f2;
+        color: #dc2626;
+    }
+
+    .progress-actions {
+        display: flex;
+        justify-content: center;
+        padding-top: 16px;
+        border-top: 1px solid #e5e7eb;
+    }
+</style>
+
+@code {
+    [Parameter] public bool Visible { get; set; }
+    [Parameter] public TaskProgressResponse? Progress { get; set; }
+    [Parameter] public EventCallback OnComplete { get; set; }
+
+    private string GetTitle() => Progress?.Stage switch
+    {
+        "Complete" => "Build Complete! 🎉",
+        "Failed" => "Build Failed",
+        "Analyzing" => "Analyzing Requirements...",
+        "Planning" => "Creating Build Plan...",
+        "Building" => "Generating Code...",
+        "Finalizing" => "Saving Files...",
+        _ => "Building Your Project..."
+    };
+
+    private string GetStageClass() => Progress?.Stage switch
+    {
+        "Complete" => "complete",
+        "Failed" => "failed",
+        _ => ""
+    };
+}

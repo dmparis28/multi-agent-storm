@@ -1,0 +1,342 @@
+@inherits LayoutComponentBase
+
+<div class="app-container">
+    <!-- Sidebar -->
+    <aside class="sidebar @(_sidebarCollapsed ? "collapsed" : "")">
+        <div class="sidebar-header">
+            <div class="logo">
+                <div class="logo-icon">
+                    <MudIcon Icon="@Icons.Material.Filled.Hub" />
+                </div>
+                @if (!_sidebarCollapsed)
+                {
+                    <span class="logo-text">AgentHub</span>
+                }
+            </div>
+            <button class="collapse-btn" @onclick="ToggleSidebar">
+                <MudIcon Icon="@(_sidebarCollapsed ? Icons.Material.Filled.ChevronRight : Icons.Material.Filled.ChevronLeft)" />
+            </button>
+        </div>
+
+        <nav class="nav-menu">
+            <NavLink href="/" class="nav-item" Match="NavLinkMatch.All">
+                <MudIcon Icon="@Icons.Material.Filled.Dashboard" />
+                @if (!_sidebarCollapsed) { <span>Dashboard</span> }
+            </NavLink>
+            <NavLink href="/projects" class="nav-item" Match="NavLinkMatch.Prefix">
+                <MudIcon Icon="@Icons.Material.Filled.Folder" />
+                @if (!_sidebarCollapsed) { <span>Projects</span> }
+            </NavLink>
+            <NavLink href="/tasks" class="nav-item" Match="NavLinkMatch.Prefix">
+                <MudIcon Icon="@Icons.Material.Filled.TaskAlt" />
+                @if (!_sidebarCollapsed) { <span>Tasks</span> }
+            </NavLink>
+            <NavLink href="/agents" class="nav-item" Match="NavLinkMatch.Prefix">
+                <MudIcon Icon="@Icons.Material.Filled.SmartToy" />
+                @if (!_sidebarCollapsed) { <span>Agents</span> }
+            </NavLink>
+            <NavLink href="/budget" class="nav-item" Match="NavLinkMatch.Prefix">
+                <MudIcon Icon="@Icons.Material.Filled.AccountBalance" />
+                @if (!_sidebarCollapsed) { <span>Budget</span> }
+            </NavLink>
+        </nav>
+
+        <div class="sidebar-footer">
+            <NavLink href="/settings" class="nav-item">
+                <MudIcon Icon="@Icons.Material.Filled.Settings" />
+                @if (!_sidebarCollapsed) { <span>Settings</span> }
+            </NavLink>
+            <NavLink href="/profile" class="nav-item">
+                <MudIcon Icon="@Icons.Material.Filled.Person" />
+                @if (!_sidebarCollapsed) { <span>Profile</span> }
+            </NavLink>
+        </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="main-content">
+        <header class="top-header">
+            <div class="header-left">
+                <div class="breadcrumb">
+                    <MudIcon Icon="@Icons.Material.Filled.Home" Size="Size.Small" />
+                    <span>AI Agent Platform</span>
+                </div>
+            </div>
+            <div class="header-right">
+                <div class="status-badge">
+                    <span class="status-dot"></span>
+                    <span>System Online</span>
+                </div>
+                <div class="user-menu">
+                    <div class="user-avatar">
+                        <MudIcon Icon="@Icons.Material.Filled.Person" />
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <div class="page-content">
+            @Body
+        </div>
+    </main>
+</div>
+
+<style>
+    * {
+        box-sizing: border-box;
+    }
+
+    .app-container {
+        display: flex;
+        min-height: 100vh;
+        background: #f0f2f5;
+    }
+
+    /* Sidebar */
+    .sidebar {
+        width: 260px;
+        background: linear-gradient(180deg, #1a1a2e 0%, #16213e 100%);
+        display: flex;
+        flex-direction: column;
+        transition: width 0.3s ease;
+        position: fixed;
+        height: 100vh;
+        z-index: 100;
+    }
+
+    .sidebar.collapsed {
+        width: 72px;
+    }
+
+    .sidebar-header {
+        padding: 20px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        border-bottom: 1px solid rgba(255,255,255,0.1);
+    }
+
+    .logo {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+    }
+
+    .logo-icon {
+        width: 40px;
+        height: 40px;
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        border-radius: 12px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: white;
+    }
+
+    .logo-text {
+        font-size: 20px;
+        font-weight: 700;
+        color: white;
+        letter-spacing: -0.5px;
+    }
+
+    .collapse-btn {
+        background: rgba(255,255,255,0.1);
+        border: none;
+        width: 32px;
+        height: 32px;
+        border-radius: 8px;
+        color: rgba(255,255,255,0.7);
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        transition: all 0.2s;
+    }
+
+    .collapse-btn:hover {
+        background: rgba(255,255,255,0.2);
+        color: white;
+    }
+
+    .sidebar.collapsed .collapse-btn {
+        display: none;
+    }
+
+    .nav-menu {
+        flex: 1;
+        padding: 16px 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+    }
+
+    .nav-item {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 12px 16px;
+        color: rgba(255,255,255,0.7);
+        text-decoration: none;
+        border-radius: 12px;
+        transition: all 0.2s;
+        font-weight: 500;
+    }
+
+    .nav-item:hover {
+        background: rgba(255,255,255,0.1);
+        color: white;
+    }
+
+    .nav-item.active {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        color: white;
+        box-shadow: 0 4px 15px rgba(102, 126, 234, 0.4);
+    }
+
+    .sidebar.collapsed .nav-item {
+        justify-content: center;
+        padding: 12px;
+    }
+
+    .sidebar.collapsed .nav-item span {
+        display: none;
+    }
+
+    .sidebar-footer {
+        padding: 16px 12px;
+        border-top: 1px solid rgba(255,255,255,0.1);
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+    }
+
+    /* Main Content */
+    .main-content {
+        flex: 1;
+        margin-left: 260px;
+        transition: margin-left 0.3s ease;
+        display: flex;
+        flex-direction: column;
+        min-height: 100vh;
+    }
+
+    .sidebar.collapsed + .main-content {
+        margin-left: 72px;
+    }
+
+    .top-header {
+        background: white;
+        padding: 16px 32px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        border-bottom: 1px solid #e5e7eb;
+        position: sticky;
+        top: 0;
+        z-index: 50;
+    }
+
+    .header-left {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+    }
+
+    .breadcrumb {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        color: #6b7280;
+        font-size: 14px;
+    }
+
+    .header-right {
+        display: flex;
+        align-items: center;
+        gap: 20px;
+    }
+
+    .status-badge {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 16px;
+        background: #ecfdf5;
+        border-radius: 20px;
+        font-size: 13px;
+        font-weight: 500;
+        color: #059669;
+    }
+
+    .status-dot {
+        width: 8px;
+        height: 8px;
+        background: #10b981;
+        border-radius: 50%;
+        animation: pulse 2s infinite;
+    }
+
+    @@keyframes pulse {
+        0%, 100% { opacity: 1; }
+        50% { opacity: 0.5; }
+    }
+
+    .user-menu {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+    }
+
+    .user-avatar {
+        width: 40px;
+        height: 40px;
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        border-radius: 12px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: white;
+        cursor: pointer;
+    }
+
+    .page-content {
+        flex: 1;
+        padding: 0;
+        overflow-y: auto;
+    }
+
+    /* Responsive */
+    @@media (max-width: 768px) {
+        .sidebar {
+            width: 72px;
+        }
+
+        .sidebar .logo-text,
+        .sidebar .nav-item span {
+            display: none;
+        }
+
+        .sidebar .nav-item {
+            justify-content: center;
+            padding: 12px;
+        }
+
+        .main-content {
+            margin-left: 72px;
+        }
+
+        .collapse-btn {
+            display: none;
+        }
+    }
+</style>
+
+@code {
+    private bool _sidebarCollapsed = false;
+
+    private void ToggleSidebar()
+    {
+        _sidebarCollapsed = !_sidebarCollapsed;
+    }
+}
